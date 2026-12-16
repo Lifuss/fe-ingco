@@ -3,7 +3,7 @@ import Modal from 'react-modal';
 import { useAppSelector } from '@/lib/hooks';
 import { Order, OrderStatusEnum } from '@/lib/types';
 import { Button } from '../buttons/button';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useUpdateDashboardOrderMutation } from '@/lib/appState/api/dashboardApi';
 import { toast } from 'react-toastify';
 import { Trash2, X } from 'lucide-react';
@@ -51,15 +51,27 @@ const formatUserName = (
 const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModalProps) => {
   const USD = useAppSelector(selectUSDRate);
   const [updateOrder, { isLoading: isUpdating }] = useUpdateDashboardOrderMutation();
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(order);
+  const [draftOrder, setDraftOrder] = useState<{ source: Order; draft: Order } | null>(null);
+  const [resetKey, setResetKey] = useState(0);
   const [isPrinting, setIsPrinting] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const refForm = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    setSelectedOrder(order);
-  }, [order]);
+  const selectedOrder = draftOrder && draftOrder.source === order ? draftOrder.draft : order;
+
+  const setSelectedOrder = (nextOrder: Order | null) => {
+    if (!nextOrder || !order) {
+      setDraftOrder(null);
+      return;
+    }
+    setDraftOrder({ source: order, draft: nextOrder });
+  };
+
+  const handleCloseModal = () => {
+    setDraftOrder(null);
+    setResetKey((prev) => prev + 1);
+    closeModal();
+  };
 
   if (selectedOrder === null) return null;
 
@@ -82,13 +94,6 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
   };
 
   const handleConfirmSubmit = () => {
-    const form = refForm.current;
-    if (!form) return;
-
-    // FIXME
-    const status =
-      OrderStatusEnum[form.status.value as keyof typeof OrderStatusEnum] || form.status.value;
-    const declarationNumber = form.declarationNumber.value;
     const normalizeProducts =
       selectedOrder.products
         ?.filter((product) => product?.product?.id)
@@ -108,8 +113,8 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
     }
 
     const payload = {
-      status,
-      declarationNumber: declarationNumber ?? undefined,
+      status: selectedOrder.status,
+      declarationNumber: selectedOrder.declarationNumber ?? undefined,
       comment: selectedOrder.comment ?? undefined,
       shippingAddress: selectedOrder.shippingAddress ?? undefined,
       items: normalizeProducts,
@@ -123,7 +128,7 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
       .unwrap()
       .then(() => {
         toast.success('Замовлення успішно змінено');
-        closeModal();
+        handleCloseModal();
       })
       .catch((err: unknown) => {
         const errorMsg =
@@ -135,8 +140,8 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
   };
 
   const handleConfirmReset = () => {
-    setSelectedOrder(order);
-    refForm.current?.reset();
+    setDraftOrder(null);
+    setResetKey((prev) => prev + 1);
   };
 
   const handlePrint = async () => {
@@ -176,7 +181,12 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
     : selectedOrder.guestPhone || '—';
 
   return (
-    <Modal isOpen={isOpen} onRequestClose={closeModal} style={modifiedStyles} ariaHideApp={false}>
+    <Modal
+      isOpen={isOpen}
+      onRequestClose={handleCloseModal}
+      style={modifiedStyles}
+      ariaHideApp={false}
+    >
       <div className="animate-fade-in relative max-h-[95vh] w-full max-w-[850px] overflow-y-auto rounded-2xl border border-neutral-100 bg-white p-5 text-neutral-800 shadow-2xl md:p-6 lg:max-w-[1000px] xl:max-w-[1200px]">
         {/* Header bar */}
         <div className="mb-4 flex items-center justify-between border-b border-neutral-100 pb-4">
@@ -190,7 +200,7 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
           </div>
           <button
             type="button"
-            onClick={closeModal}
+            onClick={handleCloseModal}
             className="cursor-pointer rounded-full p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600"
             aria-label="Закрити"
           >
@@ -198,7 +208,11 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
           </button>
         </div>
 
-        <form onSubmit={handleSubmitAttempt} ref={refForm} className="text-sm">
+        <form
+          key={`${selectedOrder.id}-${resetKey}`}
+          onSubmit={handleSubmitAttempt}
+          className="text-sm"
+        >
           {/* Customer & Status section */}
           <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Customer Information Card */}
@@ -233,7 +247,7 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
                     Поточний статус:
                   </span>
                   <span className="rounded-md border border-amber-200/50 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">
-                    {status}
+                    {order?.status ?? status}
                   </span>
                 </div>
               </div>
@@ -248,12 +262,18 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
                   <select
                     id="status"
                     name="status"
-                    defaultValue={status}
+                    value={status}
+                    onChange={(e) =>
+                      setSelectedOrder({
+                        ...selectedOrder,
+                        status: e.target.value as OrderStatusEnum,
+                      })
+                    }
                     className="focus:border-primary-500 focus:ring-primary-500 w-full cursor-pointer appearance-none rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-semibold text-neutral-800 transition-colors focus:ring-1 focus:outline-none"
                   >
-                    {Object.entries(OrderStatusEnum).map(([key, value]) => (
-                      <option key={key} value={key}>
-                        {value}
+                    {Object.values(OrderStatusEnum).map((statusOption) => (
+                      <option key={statusOption} value={statusOption}>
+                        {statusOption}
                       </option>
                     ))}
                   </select>
@@ -298,7 +318,13 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
                   name="declarationNumber"
                   className="w-[180px] rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-xs font-semibold text-neutral-800 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
                   type="text"
-                  defaultValue={selectedOrder.declarationNumber}
+                  value={selectedOrder.declarationNumber ?? ''}
+                  onChange={(e) =>
+                    setSelectedOrder({
+                      ...selectedOrder,
+                      declarationNumber: e.target.value,
+                    })
+                  }
                   placeholder="Введіть номер"
                 />
               </div>
