@@ -139,16 +139,22 @@ function ProductSheetsContent() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [dirtyCount]);
 
+  const productsById = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
+
   // Batch Save all dirty items
   const handleBatchSave = useCallback(async () => {
     const entries = Object.entries(drafts);
     if (entries.length === 0) return;
 
-    // Pre-validation 1: ensure no items exceed 100 chars
-    const invalidItems = entries.filter(([, draft]) => draft.name.length > 100);
+    // Pre-validation 1: ensure edited or Monomarket-active items do not exceed 100 chars
+    const invalidItems = entries.filter(([idStr, draft]) => {
+      const orig = productsById.get(Number(idStr));
+      const isNameEdited = !orig || draft.name !== orig.name;
+      return draft.name.length > 100 && (isNameEdited || draft.showOnMonomarket);
+    });
     if (invalidItems.length > 0) {
       toast.error(
-        `Неможливо зберегти: ${invalidItems.length} товар(ів) мають назву довшу за 100 символів. Скоротіть їх перед збереженням.`,
+        `Неможливо зберегти: ${invalidItems.length} товар(ів) мають назву довшу за 100 символів. Скоротіть їх або вимкніть monoмаркет перед збереженням.`,
       );
       updateUrlParam({ tab: 'invalid', page: '1' });
       return;
@@ -169,17 +175,21 @@ function ProductSheetsContent() {
     }
 
     try {
-      const items = entries.map(([idStr, draft]) => ({
-        id: Number(idStr),
-        data: {
-          name: draft.name.trim(),
-          ...(draft.price !== undefined ? { price: Number(draft.price) } : {}),
-          priceRetailRecommendation: Number(draft.priceRetailRecommendation),
-          rrcSale: Number(draft.rrcSale),
-          countInStock: Number(draft.countInStock),
-          showOnMonomarket: Boolean(draft.showOnMonomarket),
-        },
-      }));
+      const items = entries.map(([idStr, draft]) => {
+        const orig = productsById.get(Number(idStr));
+        const includeName = !orig || draft.name !== orig.name || draft.name.length <= 100;
+        return {
+          id: Number(idStr),
+          data: {
+            ...(includeName ? { name: draft.name.trim() } : {}),
+            ...(draft.price !== undefined ? { price: Number(draft.price) } : {}),
+            priceRetailRecommendation: Number(draft.priceRetailRecommendation),
+            rrcSale: Number(draft.rrcSale),
+            countInStock: Number(draft.countInStock),
+            showOnMonomarket: Boolean(draft.showOnMonomarket),
+          },
+        };
+      });
 
       const res = await batchQuickUpdateProduct({ items }).unwrap();
       setDrafts({});
@@ -187,7 +197,7 @@ function ProductSheetsContent() {
     } catch {
       toast.error('Помилка при збереженні змін');
     }
-  }, [drafts, updateUrlParam, batchQuickUpdateProduct]);
+  }, [drafts, productsById, updateUrlParam, batchQuickUpdateProduct]);
 
   // Keyboard shortcut: Ctrl+S / Cmd+S for batch save
   useEffect(() => {
@@ -269,7 +279,8 @@ function ProductSheetsContent() {
     const draft = drafts[product.id];
     if (!draft) return;
 
-    if (draft.name.length > 100) {
+    const isNameEdited = draft.name !== product.name;
+    if (draft.name.length > 100 && (isNameEdited || draft.showOnMonomarket)) {
       toast.error(
         `Назва товару "${product.article}" перевищує 100 символів (${draft.name.length}/100)`,
       );
@@ -295,10 +306,11 @@ function ProductSheetsContent() {
 
     setSavingId(product.id);
     try {
+      const includeName = isNameEdited || draft.name.length <= 100;
       await quickUpdateProduct({
         id: product.id,
         data: {
-          name: draft.name.trim(),
+          ...(includeName ? { name: draft.name.trim() } : {}),
           ...(draft.price !== undefined ? { price: Number(draft.price) } : {}),
           priceRetailRecommendation: Number(draft.priceRetailRecommendation),
           rrcSale: Number(draft.rrcSale),

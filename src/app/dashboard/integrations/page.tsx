@@ -39,7 +39,7 @@ export default function IntegrationsPage() {
 
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 shadow-2xs">
             <CheckCircle className="h-3.5 w-3.5 text-blue-500" />
-            <span>Кешування фідів: 180 хв</span>
+            <span>Кешування фідів: 5–180 хв</span>
           </div>
         </div>
       </div>

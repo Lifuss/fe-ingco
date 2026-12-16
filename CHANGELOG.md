@@ -3,6 +3,22 @@
 Усі суттєві зміни у фронтенд-застосунку документуються в цьому файлі.
 Формат базується на [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версіонування — [SemVer](https://semver.org/).
 
+## [2.13.0] — 2026-12-17
+
+### [Added] Monomarket Marketplace Photos Uploader & Visibility Toggles in CRM (`ING-005`, `ING-006`)
+
+- **Картка керування Monomarket у формі товару (`AdminProductForm.tsx`)**:
+  - Додано окремий завантажувач **«Фото для маркетплейсів (monoмаркет)»** (до 5 зображень із сортуванням та видаленням, які використовуються виключно у фідах інтеграцій без відображення на вітрині `ingcoua.com.ua`).
+  - Додано перемикач **«Вивантажувати на monoмаркет»** (`showOnMonomarket`), який вимикає продаж позиції на маркетплейсі (`availability: false`), зберігаючи товар активним на сайті.
+- **Швидке керування видимістю в Табличному редакторі (`dashboard/product/sheets/page.tsx`)**:
+  - Додано колонку-перемикач **«monoмаркет»** із підтримкою одиночного та пакетного збереження (`Ctrl+S`), включно з можливістю вимкнути товар для Monomarket навіть якщо його поточна назва на сайті перевищує 100 символів.
+
+### [Changed] Feed Proxy Caching Alignment (`feedProxy.ts`, `MonomarketCard.tsx`, `integrations/page.tsx`)
+
+- Узгоджено інтервали кешування проксі-маршрутів із 30-хвилинним циклом опитування Monomarket: `5 хв` (`300s`) для динамічного JSON-прайсу та `30 хв` (`1800s`) для контентного XML-фіду.
+
+---
+
 ## [2.12.4] — 2026-11-26
 
 ### [Fixed] B2B Partner Registration RNOKPP (IPN) Validation & Admin User Modal
