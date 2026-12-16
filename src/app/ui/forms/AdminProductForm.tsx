@@ -145,6 +145,9 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
   const [marketplaceMediaFiles, setMarketplaceMediaFiles] = useState<MediaItem[]>(() =>
     buildMarketplaceMediaItems(product?.marketplaceImages),
   );
+  const [showOnMonomarket, setShowOnMonomarket] = useState<boolean>(
+    () => product?.showOnMonomarket ?? true,
+  );
   const marketplaceMediaRef = useRef<MediaItem[]>([]);
 
   useEffect(() => {
@@ -227,6 +230,7 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
       }
     });
     setMarketplaceMediaFiles(buildMarketplaceMediaItems(product?.marketplaceImages));
+    setShowOnMonomarket(product?.showOnMonomarket ?? true);
     if (product) {
       setCharacteristics(product.characteristics || []);
       setSelectedCategoryIds(product.categories?.map((c) => c.id) || []);
@@ -275,6 +279,7 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
         }
       });
       setMarketplaceMediaFiles(buildMarketplaceMediaItems(product.marketplaceImages));
+      setShowOnMonomarket(product.showOnMonomarket ?? true);
       setCharacteristics(product.characteristics || []);
       setSelectedCategoryIds(product.categories?.map((c) => c.id) || []);
       setSelectedMainCategoryId(product.mainCategory?.id || product.category?.id || '');
@@ -330,6 +335,7 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
     formData.append('characteristics', JSON.stringify(characteristicsArr));
     formData.append('categoryIds', JSON.stringify(selectedCategoryIds));
     formData.append('badgeIds', JSON.stringify(selectedBadgeIds));
+    formData.append('showOnMonomarket', String(showOnMonomarket));
     formData.delete('characteristicName');
     formData.delete('characteristicDesc');
     formData.delete('image'); // Delete standard file field to avoid duplicates
@@ -1313,6 +1319,41 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
               <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[10px] font-bold text-neutral-600">
                 {marketplaceMediaFiles.length}/{MAX_MARKETPLACE_IMAGES}
               </span>
+            </div>
+
+            {/* Monomarket visibility toggle */}
+            <div
+              className={`flex flex-col gap-2 rounded-xl border p-3.5 transition-colors ${
+                showOnMonomarket
+                  ? 'border-emerald-200/80 bg-emerald-50/40'
+                  : 'border-neutral-200 bg-neutral-50'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-bold text-neutral-800">
+                  Вивантажувати на monoмаркет
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showOnMonomarket}
+                  aria-label="Вивантажувати на monoмаркет"
+                  onClick={() => setShowOnMonomarket((prev) => !prev)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:ring-2 focus:ring-amber-500/30 focus:outline-none ${
+                    showOnMonomarket ? 'bg-emerald-600' : 'bg-neutral-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                      showOnMonomarket ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+              <p className="text-[11px] leading-relaxed text-neutral-600">
+                Якщо вимкнено — товар залишається доступним на сайті ingcoua.com.ua, але в
+                прайс-листі monoмаркет передається availability: false (знятий з продажу).
+              </p>
             </div>
 
             <p className="rounded-xl border border-neutral-100 bg-[#FAFAFF] p-3 text-xs leading-relaxed text-neutral-600">

@@ -32,6 +32,7 @@ export interface QuickUpdateProductFields {
   priceRetailRecommendation?: number;
   rrcSale?: number;
   countInStock?: number;
+  showOnMonomarket?: boolean;
 }
 
 export interface QuickUpdateProductPayload {

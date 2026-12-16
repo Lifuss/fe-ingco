@@ -41,6 +41,7 @@ interface DraftProduct {
   priceRetailRecommendation: number;
   rrcSale: number;
   countInStock: number;
+  showOnMonomarket: boolean;
 }
 
 type TabType = 'all' | 'invalid' | 'draft' | 'outOfStock';
@@ -176,6 +177,7 @@ function ProductSheetsContent() {
           priceRetailRecommendation: Number(draft.priceRetailRecommendation),
           rrcSale: Number(draft.rrcSale),
           countInStock: Number(draft.countInStock),
+          showOnMonomarket: Boolean(draft.showOnMonomarket),
         },
       }));
 
@@ -206,7 +208,7 @@ function ProductSheetsContent() {
   const handleFieldChange = (
     product: Product,
     field: keyof DraftProduct,
-    value: string | number,
+    value: string | number | boolean,
   ) => {
     setDrafts((prev) => {
       const currentDraft: DraftProduct = prev[product.id] || {
@@ -215,6 +217,7 @@ function ProductSheetsContent() {
         priceRetailRecommendation: Number(product.priceRetailRecommendation) || 0,
         rrcSale: Number(product.rrcSale) || 0,
         countInStock: Number(product.countInStock) || 0,
+        showOnMonomarket: product.showOnMonomarket ?? true,
       };
 
       const updatedDraft: DraftProduct = {
@@ -229,7 +232,8 @@ function ProductSheetsContent() {
         Number(updatedDraft.priceRetailRecommendation) ===
           Number(product.priceRetailRecommendation || 0) &&
         Number(updatedDraft.rrcSale) === Number(product.rrcSale || 0) &&
-        Number(updatedDraft.countInStock) === Number(product.countInStock || 0);
+        Number(updatedDraft.countInStock) === Number(product.countInStock || 0) &&
+        Boolean(updatedDraft.showOnMonomarket) === Boolean(product.showOnMonomarket ?? true);
 
       if (isOriginal) {
         const next = { ...prev };
@@ -299,6 +303,7 @@ function ProductSheetsContent() {
           priceRetailRecommendation: Number(draft.priceRetailRecommendation),
           rrcSale: Number(draft.rrcSale),
           countInStock: Number(draft.countInStock),
+          showOnMonomarket: Boolean(draft.showOnMonomarket),
         },
       }).unwrap();
 
@@ -649,13 +654,14 @@ function ProductSheetsContent() {
                 <th className="w-28 px-3 py-3 text-right">РРЦ, ₴</th>
                 <th className="w-28 px-3 py-3 text-right">Акція, ₴</th>
                 <th className="w-24 px-3 py-3 text-right">Склад, шт</th>
+                <th className="w-28 px-3 py-3 text-center">monoмаркет</th>
                 <th className="w-24 px-3 py-3 text-center">Дії</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-200">
               {isProductsLoading ? (
                 <tr>
-                  <td colSpan={showB2bPrice ? 9 : 8} className="py-16 text-center">
+                  <td colSpan={showB2bPrice ? 10 : 9} className="py-16 text-center">
                     <div className="flex flex-col items-center justify-center gap-2 text-neutral-500">
                       <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
                       <p className="text-sm">Завантаження товарів...</p>
@@ -664,7 +670,7 @@ function ProductSheetsContent() {
                 </tr>
               ) : paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={showB2bPrice ? 9 : 8} className="py-16 text-center">
+                  <td colSpan={showB2bPrice ? 10 : 9} className="py-16 text-center">
                     <div className="flex flex-col items-center justify-center gap-2 text-neutral-500">
                       <Search className="h-8 w-8 text-neutral-300" />
                       <p className="font-semibold text-neutral-700">Товарів не знайдено</p>
@@ -685,6 +691,8 @@ function ProductSheetsContent() {
                     draft?.priceRetailRecommendation ?? product.priceRetailRecommendation;
                   const rrcSaleValue = draft?.rrcSale ?? product.rrcSale ?? 0;
                   const stockValue = draft?.countInStock ?? product.countInStock;
+                  const showOnMonomarketValue =
+                    draft?.showOnMonomarket ?? product.showOnMonomarket ?? true;
 
                   const nameLength = nameValue.length;
                   const isLengthInvalid = nameLength > 100;
@@ -909,6 +917,35 @@ function ProductSheetsContent() {
                               : 'border-neutral-200 bg-neutral-50/40 focus:border-blue-500 focus:bg-white focus:ring-blue-500/20',
                           )}
                         />
+                      </td>
+
+                      {/* Monomarket Visibility Toggle */}
+                      <td className="px-3 py-2 text-center">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={showOnMonomarketValue}
+                          aria-label={`Вивантажувати ${product.article} на monoмаркет`}
+                          onClick={() =>
+                            handleFieldChange(product, 'showOnMonomarket', !showOnMonomarketValue)
+                          }
+                          title={
+                            showOnMonomarketValue
+                              ? 'Активний для monoмаркет (натисніть, щоб приховати з маркетплейсу)'
+                              : 'Прихований на monoмаркет — передається availability: false'
+                          }
+                          className={clsx(
+                            'relative inline-flex h-6 w-11 cursor-pointer items-center rounded-full transition-colors focus:ring-2 focus:ring-amber-500/30 focus:outline-none',
+                            showOnMonomarketValue ? 'bg-emerald-600' : 'bg-neutral-300',
+                          )}
+                        >
+                          <span
+                            className={clsx(
+                              'inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform',
+                              showOnMonomarketValue ? 'translate-x-6' : 'translate-x-1',
+                            )}
+                          />
+                        </button>
                       </td>
 
                       {/* Row Actions */}

@@ -91,6 +91,7 @@ export function normalizeProduct(p: unknown): Product {
     sort: Number(raw.sort || 0),
     countInStock: Number(raw.countInStock || 0),
     marketplaceImages: Array.isArray(raw.marketplaceImages) ? raw.marketplaceImages : [],
+    showOnMonomarket: typeof raw.showOnMonomarket === 'boolean' ? raw.showOnMonomarket : true,
     badges: raw.badges
       ? raw.badges.map((b) => ({
           id: Number(b.id),

@@ -36,6 +36,7 @@ export interface Product {
   image: string;
   images?: string[];
   marketplaceImages?: string[];
+  showOnMonomarket?: boolean;
   videoUrl?: string | null;
   warranty: number;
   sort: number;

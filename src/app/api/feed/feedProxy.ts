@@ -4,12 +4,19 @@ const BACKEND_URL = (process.env.NEXT_PUBLIC_API || 'http://localhost:8080').rep
 
 /**
  * Shared proxy helper for marketplace feeds.
- * Proxies requests to backend FeedsModule with 180-minute (3h) cache.
+ * Aligns ISR revalidation and Cache-Control TTLs per feed type:
+ * - JSON price feeds: 300s (5m)
+ * - Monomarket XML catalog feed: 1800s (30m)
+ * - Prom.ua XML catalog feed: 10800s (3h)
  */
 export async function proxyFeed(backendPath: string, contentType: 'xml' | 'json') {
+  const revalidateSeconds =
+    contentType === 'json' ? 300 : backendPath.includes('monomarket') ? 1800 : 10800;
+  const swrSeconds = contentType === 'json' ? 60 : backendPath.includes('monomarket') ? 300 : 1800;
+
   try {
     const res = await fetch(`${BACKEND_URL}${backendPath}`, {
-      next: { revalidate: 10800 }, // 180 minutes (3 hours)
+      next: { revalidate: revalidateSeconds },
     });
 
     if (!res.ok) {
@@ -24,7 +31,7 @@ export async function proxyFeed(backendPath: string, contentType: 'xml' | 'json'
         'Content-Type': isXml
           ? 'application/xml; charset=utf-8'
           : 'application/json; charset=utf-8',
-        'Cache-Control': 'public, s-maxage=10800, stale-while-revalidate=1800',
+        'Cache-Control': `public, s-maxage=${revalidateSeconds}, stale-while-revalidate=${swrSeconds}`,
       },
     });
   } catch (error) {

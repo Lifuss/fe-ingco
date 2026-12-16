@@ -51,7 +51,7 @@ export default function MonomarketCard() {
             title="Контентний XML-фід (Товари)"
             format="XML"
             path="/api/feed/monomarket"
-            recommendedFrequency="кожні 3 години (180 хв)"
+            recommendedFrequency="кожні 30 хвилин"
             description="Створення та модерація карток: назви, описи (CDATA), галерея фото, габарити (weight, height, width, length), вендор-код та баркод."
           />
 
@@ -59,7 +59,7 @@ export default function MonomarketCard() {
             title="Динамічний JSON-фід (Ціни та залишки)"
             format="JSON"
             path="/api/feed/monomarket/prices"
-            recommendedFrequency="кожні 3 години (180 хв)"
+            recommendedFrequency="кожні 30 хвилин"
             description="Оновлення цін, акцій (rrcSale), наявності (stock) та умов гарантії. Зв'язується через спільний code (артикул товару)."
           />
         </div>
@@ -118,8 +118,10 @@ export default function MonomarketCard() {
                 завантаження зображень краулером.
               </li>
               <li>
-                <strong>Фільтрація:</strong> У фід потрапляють тільки нові товари в наявності
-                (залишок &gt; 0) з наявним штрихкодом.
+                <strong>Фільтрація:</strong> В XML-фід потрапляють тільки товари в наявності
+                (залишок &gt; 0) з наявним штрихкодом та увімкненим перемикачем «Вивантажувати на
+                monoмаркет». Для вимкнених або розпроданих товарів у JSON-фіді передається{' '}
+                <code>availability: false</code>.
               </li>
               <li>
                 <strong>Гарантія:</strong> Автоматично передається як виробнича гарантія (в
