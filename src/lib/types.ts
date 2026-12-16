@@ -35,6 +35,7 @@ export interface Product {
   countInStock: number;
   image: string;
   images?: string[];
+  marketplaceImages?: string[];
   videoUrl?: string | null;
   warranty: number;
   sort: number;

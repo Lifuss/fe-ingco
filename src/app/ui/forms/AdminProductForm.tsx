@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState, useEffect, useMemo } from 'react';
+import { FormEvent, useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Category,
@@ -51,6 +51,19 @@ interface MediaItem {
   previewUrl: string;
   isExisting: boolean;
   path?: string;
+}
+
+const MAX_MARKETPLACE_IMAGES = 5;
+const MAX_MARKETPLACE_FILE_BYTES = 5 * 1024 * 1024;
+
+function buildMarketplaceMediaItems(paths?: string[]): MediaItem[] {
+  if (!Array.isArray(paths) || paths.length === 0) return [];
+  return paths.slice(0, MAX_MARKETPLACE_IMAGES).map((path, idx) => ({
+    id: `existing-mp-${idx}-${path}`,
+    previewUrl: path.startsWith('http') ? path : `${process.env.NEXT_PUBLIC_API}${path}`,
+    isExisting: true,
+    path,
+  }));
 }
 
 interface CategoryNode extends Category {
@@ -129,6 +142,24 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
 
   // Media files state
   const [mediaFiles, setMediaFiles] = useState<MediaItem[]>([]);
+  const [marketplaceMediaFiles, setMarketplaceMediaFiles] = useState<MediaItem[]>(() =>
+    buildMarketplaceMediaItems(product?.marketplaceImages),
+  );
+  const marketplaceMediaRef = useRef<MediaItem[]>([]);
+
+  useEffect(() => {
+    marketplaceMediaRef.current = marketplaceMediaFiles;
+  }, [marketplaceMediaFiles]);
+
+  useEffect(() => {
+    return () => {
+      marketplaceMediaRef.current.forEach((item) => {
+        if (!item.isExisting) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      });
+    };
+  }, []);
 
   // Badges state
   const [availableBadges, setAvailableBadges] = useState<Badge[]>([]);
@@ -190,6 +221,12 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
 
   const handleResetToInitial = () => {
     clearDraft();
+    marketplaceMediaFiles.forEach((item) => {
+      if (!item.isExisting) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    });
+    setMarketplaceMediaFiles(buildMarketplaceMediaItems(product?.marketplaceImages));
     if (product) {
       setCharacteristics(product.characteristics || []);
       setSelectedCategoryIds(product.categories?.map((c) => c.id) || []);
@@ -232,6 +269,12 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
           path: path,
         })),
       );
+      marketplaceMediaRef.current.forEach((item) => {
+        if (!item.isExisting) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      });
+      setMarketplaceMediaFiles(buildMarketplaceMediaItems(product.marketplaceImages));
       setCharacteristics(product.characteristics || []);
       setSelectedCategoryIds(product.categories?.map((c) => c.id) || []);
       setSelectedMainCategoryId(product.mainCategory?.id || product.category?.id || '');
@@ -303,6 +346,26 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
 
     if (isEdit) {
       formData.append('existingImages', JSON.stringify(existingPaths));
+    }
+
+    // Append marketplace images (capped at 5 files)
+    const marketplaceItemsToSubmit = marketplaceMediaFiles.slice(0, MAX_MARKETPLACE_IMAGES);
+    if (marketplaceMediaFiles.length > MAX_MARKETPLACE_IMAGES) {
+      toast.warning(
+        `Для маркетплейсів дозволено максимум ${MAX_MARKETPLACE_IMAGES} фото. Зайві файли не буде збережено.`,
+      );
+    }
+    const existingMarketplacePaths: string[] = [];
+    marketplaceItemsToSubmit.forEach((item) => {
+      if (item.isExisting && item.path) {
+        existingMarketplacePaths.push(item.path);
+      } else if (item.file) {
+        formData.append('marketplaceImages', item.file);
+      }
+    });
+
+    if (isEdit) {
+      formData.append('existingMarketplaceImages', JSON.stringify(existingMarketplacePaths));
     }
 
     try {
@@ -1235,6 +1298,192 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
                 <div className="flex h-32 flex-col items-center justify-center rounded-xl border border-neutral-100 bg-neutral-50/50 p-4 text-center">
                   <span className="text-xs font-semibold text-neutral-400">
                     Галерея зображень порожня
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card: Marketplace Photos (monomarket) */}
+          <div className="flex flex-col gap-4 rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+              <h2 className="flex items-center gap-2 text-sm font-bold tracking-wider text-neutral-800 uppercase">
+                Фото для маркетплейсів (monoмаркет)
+              </h2>
+              <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[10px] font-bold text-neutral-600">
+                {marketplaceMediaFiles.length}/{MAX_MARKETPLACE_IMAGES}
+              </span>
+            </div>
+
+            <p className="rounded-xl border border-neutral-100 bg-[#FAFAFF] p-3 text-xs leading-relaxed text-neutral-600">
+              Необов&apos;язково (1–3 фото). Використовується лише у фіді monoмаркет і не
+              відображається на сайті. Сервер автоматично приводить фото до 1000×1000 px на чистому
+              білому фоні. Якщо блок порожній — фід автоматично нормалізує основні фото товару.
+            </p>
+
+            <div className="flex flex-col gap-4">
+              <div
+                className={`group relative flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed p-4 transition-colors ${
+                  marketplaceMediaFiles.length >= MAX_MARKETPLACE_IMAGES
+                    ? 'cursor-not-allowed border-neutral-200 bg-neutral-50 opacity-60'
+                    : 'cursor-pointer border-neutral-200 bg-[#FAFAFF] hover:border-neutral-300 hover:bg-neutral-50'
+                }`}
+              >
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={marketplaceMediaFiles.length >= MAX_MARKETPLACE_IMAGES}
+                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                  onChange={(e) => {
+                    const selectedFiles = Array.from(e.target.files || []);
+                    e.target.value = ''; // Reset file input so same files can be re-selected
+                    if (selectedFiles.length === 0) return;
+
+                    const oversized = selectedFiles.filter(
+                      (file) => file.size > MAX_MARKETPLACE_FILE_BYTES,
+                    );
+                    if (oversized.length > 0) {
+                      toast.warning('Деякі файли перевищують ліміт 5 МБ і були пропущені');
+                    }
+
+                    const validSizeFiles = selectedFiles.filter(
+                      (file) => file.size <= MAX_MARKETPLACE_FILE_BYTES,
+                    );
+                    if (validSizeFiles.length === 0) return;
+
+                    const remainingSlots = MAX_MARKETPLACE_IMAGES - marketplaceMediaFiles.length;
+                    if (remainingSlots <= 0) {
+                      toast.warning(
+                        `Можна додати максимум ${MAX_MARKETPLACE_IMAGES} фото для маркетплейсів`,
+                      );
+                      return;
+                    }
+
+                    if (validSizeFiles.length > remainingSlots) {
+                      toast.warning(
+                        `Можна додати максимум ${MAX_MARKETPLACE_IMAGES} фото для маркетплейсів (додано перші ${remainingSlots})`,
+                      );
+                    }
+
+                    const filesToAdd = validSizeFiles.slice(0, remainingSlots);
+                    const newItems: MediaItem[] = filesToAdd.map((file) => ({
+                      id: `new-mp-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+                      file,
+                      previewUrl: URL.createObjectURL(file),
+                      isExisting: false,
+                    }));
+                    setMarketplaceMediaFiles((prev) => [...prev, ...newItems]);
+                  }}
+                />
+                <div className="pointer-events-none flex flex-col items-center justify-center gap-1.5 text-center select-none">
+                  <Icon
+                    icon="edit"
+                    className="h-6 w-6 fill-none stroke-current text-neutral-400 group-hover:text-neutral-500"
+                  />
+                  <span className="text-xs font-semibold text-neutral-600 group-hover:text-neutral-700">
+                    Оберіть фото на білому фоні
+                  </span>
+                  <span className="text-[10px] text-neutral-400">
+                    До 3–5 фото, до 5MB кожне (JPG, PNG, WEBP)
+                  </span>
+                </div>
+              </div>
+
+              {marketplaceMediaFiles.length > 0 ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-2">
+                  {marketplaceMediaFiles.map((item, idx) => {
+                    const isFirst = idx === 0;
+                    const isExtra = idx >= 3;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`group relative flex flex-col items-center justify-between rounded-xl border bg-white p-2 shadow-sm transition-all ${
+                          isFirst ? 'border-primary ring-primary/30 ring-1' : 'border-neutral-100'
+                        }`}
+                      >
+                        {/* White canvas preview wrapper */}
+                        <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border border-neutral-100 bg-white p-1">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.previewUrl}
+                            className="h-auto max-h-full w-auto rounded-md object-contain"
+                            alt={`Фото для маркетплейсу ${idx + 1}`}
+                          />
+                        </div>
+
+                        {isFirst && (
+                          <span className="bg-primary absolute top-3 left-3 rounded px-1.5 py-0.5 text-[8px] font-bold text-white shadow">
+                            Головна
+                          </span>
+                        )}
+                        {isExtra && (
+                          <span className="absolute top-3 left-3 rounded bg-neutral-600 px-1.5 py-0.5 text-[8px] font-bold text-white shadow">
+                            Резерв (&gt;3)
+                          </span>
+                        )}
+
+                        <div className="mt-2 flex w-full items-center justify-between gap-1 select-none">
+                          <div className="flex gap-0.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => {
+                                setMarketplaceMediaFiles((prev) => {
+                                  const newList = [...prev];
+                                  const temp = newList[idx];
+                                  newList[idx] = newList[idx - 1];
+                                  newList[idx - 1] = temp;
+                                  return newList;
+                                });
+                              }}
+                              className="cursor-pointer rounded border border-neutral-200 bg-white p-1 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-800 disabled:cursor-not-allowed disabled:opacity-30"
+                              title="Вліво"
+                            >
+                              <ChevronLeft size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === marketplaceMediaFiles.length - 1}
+                              onClick={() => {
+                                setMarketplaceMediaFiles((prev) => {
+                                  const newList = [...prev];
+                                  const temp = newList[idx];
+                                  newList[idx] = newList[idx + 1];
+                                  newList[idx + 1] = temp;
+                                  return newList;
+                                });
+                              }}
+                              className="cursor-pointer rounded border border-neutral-200 bg-white p-1 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-800 disabled:cursor-not-allowed disabled:opacity-30"
+                              title="Вправо"
+                            >
+                              <ChevronRight size={12} />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target = marketplaceMediaFiles[idx];
+                              if (target && !target.isExisting) {
+                                URL.revokeObjectURL(target.previewUrl);
+                              }
+                              setMarketplaceMediaFiles((prev) => prev.filter((_, i) => i !== idx));
+                            }}
+                            className="cursor-pointer rounded border border-rose-100 bg-white p-1 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
+                            title="Видалити"
+                          >
+                            <Icon icon="delete" className="h-3.5 w-3.5 fill-current" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex h-24 flex-col items-center justify-center rounded-xl border border-neutral-100 bg-neutral-50/50 p-4 text-center">
+                  <span className="text-xs font-semibold text-neutral-400">
+                    Окремі фото не задано — фід використає основні фото
                   </span>
                 </div>
               )}

@@ -90,6 +90,7 @@ export function normalizeProduct(p: unknown): Product {
     warranty: Number(raw.warranty || 0),
     sort: Number(raw.sort || 0),
     countInStock: Number(raw.countInStock || 0),
+    marketplaceImages: Array.isArray(raw.marketplaceImages) ? raw.marketplaceImages : [],
     badges: raw.badges
       ? raw.badges.map((b) => ({
           id: Number(b.id),
