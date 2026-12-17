@@ -15,8 +15,9 @@ export async function proxyFeed(backendPath: string, contentType: 'xml' | 'json'
   const swrSeconds = contentType === 'json' ? 60 : backendPath.includes('monomarket') ? 300 : 1800;
 
   try {
+    // Bypass Next.js Data Cache to avoid stale double-caching on top of backend + Vercel Edge CDN cache
     const res = await fetch(`${BACKEND_URL}${backendPath}`, {
-      next: { revalidate: revalidateSeconds },
+      cache: 'no-store',
     });
 
     if (!res.ok) {

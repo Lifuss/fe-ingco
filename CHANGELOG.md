@@ -3,6 +3,14 @@
 Усі суттєві зміни у фронтенд-застосунку документуються в цьому файлі.
 Формат базується на [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версіонування — [SemVer](https://semver.org/).
 
+## [2.13.1] — 2026-12-17
+
+### [Fixed] Monomarket Feed Proxy Double-Caching on Vercel (`feedProxy.ts`, `api/feed/monomarket/*`)
+
+- Переведено upstream `fetch()` у `proxyFeed.ts` на `cache: 'no-store'` та додано `export const dynamic = 'force-dynamic'` для маршрутів `/api/feed/monomarket` і `/api/feed/monomarket/prices`, усунувши залипання застарілого XML у Next.js Data Cache (кешування коректно керується бекендом + Vercel Edge `s-maxage`).
+
+---
+
 ## [2.13.0] — 2026-12-17
 
 ### [Added] Monomarket Marketplace Photos Uploader & Visibility Toggles in CRM (`ING-005`, `ING-006`)
