@@ -44,7 +44,7 @@ interface DraftProduct {
   showOnMonomarket: boolean;
 }
 
-type TabType = 'all' | 'invalid' | 'draft' | 'outOfStock';
+type TabType = 'all' | 'invalid' | 'draft' | 'outOfStock' | 'hiddenMono';
 
 // ==========================================
 // Main Component
@@ -342,19 +342,26 @@ function ProductSheetsContent() {
   };
 
   // Helper stats across full catalog
-  const { totalInvalidCount, totalOutOfStockCount } = useMemo(() => {
+  const { totalInvalidCount, totalOutOfStockCount, totalHiddenMonoCount } = useMemo(() => {
     let invalid = 0;
     let outOfStock = 0;
+    let hiddenMono = 0;
 
     for (const p of allProducts) {
       const currentName = drafts[p.id]?.name ?? p.name;
       const currentStock = drafts[p.id]?.countInStock ?? p.countInStock;
+      const currentShowOnMonomarket = drafts[p.id]?.showOnMonomarket ?? p.showOnMonomarket ?? true;
 
       if (currentName.length > 100) invalid++;
       if (Number(currentStock) <= 0) outOfStock++;
+      if (!currentShowOnMonomarket) hiddenMono++;
     }
 
-    return { totalInvalidCount: invalid, totalOutOfStockCount: outOfStock };
+    return {
+      totalInvalidCount: invalid,
+      totalOutOfStockCount: outOfStock,
+      totalHiddenMonoCount: hiddenMono,
+    };
   }, [allProducts, drafts]);
 
   // Client-side filtering
@@ -383,6 +390,8 @@ function ProductSheetsContent() {
       // 3. Tab filter
       const currentName = drafts[product.id]?.name ?? product.name;
       const currentStock = drafts[product.id]?.countInStock ?? product.countInStock;
+      const currentShowOnMonomarket =
+        drafts[product.id]?.showOnMonomarket ?? product.showOnMonomarket ?? true;
       const isDirty = product.id in drafts;
 
       if (activeTab === 'invalid') {
@@ -393,6 +402,9 @@ function ProductSheetsContent() {
       }
       if (activeTab === 'outOfStock') {
         return Number(currentStock) <= 0;
+      }
+      if (activeTab === 'hiddenMono') {
+        return !currentShowOnMonomarket;
       }
 
       return true;
@@ -590,6 +602,21 @@ function ProductSheetsContent() {
               )}
             >
               Немає на складі ({totalOutOfStockCount})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => updateUrlParam({ tab: 'hiddenMono', page: '1' })}
+              className={clsx(
+                'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                activeTab === 'hiddenMono'
+                  ? 'bg-neutral-900 text-white'
+                  : totalHiddenMonoCount > 0
+                    ? 'bg-neutral-200/80 text-neutral-800 hover:bg-neutral-300/80'
+                    : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900',
+              )}
+            >
+              Приховані в mono ({totalHiddenMonoCount})
             </button>
 
             {/* B2B Price Toggle */}

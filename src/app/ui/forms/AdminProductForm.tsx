@@ -54,7 +54,23 @@ interface MediaItem {
 }
 
 const MAX_MARKETPLACE_IMAGES = 5;
-const MAX_MARKETPLACE_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_FILE_BYTES = 5 * 1024 * 1024;
+
+function buildProductMediaItems(product?: Product): MediaItem[] {
+  if (!product) return [];
+  const initialImages =
+    product.images && product.images.length > 0
+      ? product.images
+      : product.image
+        ? [product.image]
+        : [];
+  return initialImages.map((path, idx) => ({
+    id: `existing-${idx}-${path}`,
+    previewUrl: path.startsWith('http') ? path : `${process.env.NEXT_PUBLIC_API}${path}`,
+    isExisting: true,
+    path,
+  }));
+}
 
 function buildMarketplaceMediaItems(paths?: string[]): MediaItem[] {
   if (!Array.isArray(paths) || paths.length === 0) return [];
@@ -64,6 +80,14 @@ function buildMarketplaceMediaItems(paths?: string[]): MediaItem[] {
     isExisting: true,
     path,
   }));
+}
+
+function revokeBlobUrls(items: MediaItem[]) {
+  items.forEach((item) => {
+    if (!item.isExisting) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  });
 }
 
 interface CategoryNode extends Category {
@@ -141,14 +165,19 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
   const [newOptionValue, setNewOptionValue] = useState<string>('');
 
   // Media files state
-  const [mediaFiles, setMediaFiles] = useState<MediaItem[]>([]);
+  const [mediaFiles, setMediaFiles] = useState<MediaItem[]>(() => buildProductMediaItems(product));
   const [marketplaceMediaFiles, setMarketplaceMediaFiles] = useState<MediaItem[]>(() =>
     buildMarketplaceMediaItems(product?.marketplaceImages),
   );
   const [showOnMonomarket, setShowOnMonomarket] = useState<boolean>(
     () => product?.showOnMonomarket ?? true,
   );
+  const mediaFilesRef = useRef<MediaItem[]>([]);
   const marketplaceMediaRef = useRef<MediaItem[]>([]);
+
+  useEffect(() => {
+    mediaFilesRef.current = mediaFiles;
+  }, [mediaFiles]);
 
   useEffect(() => {
     marketplaceMediaRef.current = marketplaceMediaFiles;
@@ -156,11 +185,8 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
 
   useEffect(() => {
     return () => {
-      marketplaceMediaRef.current.forEach((item) => {
-        if (!item.isExisting) {
-          URL.revokeObjectURL(item.previewUrl);
-        }
-      });
+      revokeBlobUrls(mediaFilesRef.current);
+      revokeBlobUrls(marketplaceMediaRef.current);
     };
   }, []);
 
@@ -224,11 +250,9 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
 
   const handleResetToInitial = () => {
     clearDraft();
-    marketplaceMediaFiles.forEach((item) => {
-      if (!item.isExisting) {
-        URL.revokeObjectURL(item.previewUrl);
-      }
-    });
+    revokeBlobUrls(mediaFiles);
+    setMediaFiles(buildProductMediaItems(product));
+    revokeBlobUrls(marketplaceMediaFiles);
     setMarketplaceMediaFiles(buildMarketplaceMediaItems(product?.marketplaceImages));
     setShowOnMonomarket(product?.showOnMonomarket ?? true);
     if (product) {
@@ -258,26 +282,10 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
 
   useEffect(() => {
     if (product) {
-      const initialImages =
-        product.images && product.images.length > 0
-          ? product.images
-          : product.image
-            ? [product.image]
-            : [];
+      revokeBlobUrls(mediaFilesRef.current);
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setMediaFiles(
-        initialImages.map((path, idx) => ({
-          id: `existing-${idx}-${path}`,
-          previewUrl: path.startsWith('http') ? path : process.env.NEXT_PUBLIC_API + path,
-          isExisting: true,
-          path: path,
-        })),
-      );
-      marketplaceMediaRef.current.forEach((item) => {
-        if (!item.isExisting) {
-          URL.revokeObjectURL(item.previewUrl);
-        }
-      });
+      setMediaFiles(buildProductMediaItems(product));
+      revokeBlobUrls(marketplaceMediaRef.current);
       setMarketplaceMediaFiles(buildMarketplaceMediaItems(product.marketplaceImages));
       setShowOnMonomarket(product.showOnMonomarket ?? true);
       setCharacteristics(product.characteristics || []);
@@ -1183,18 +1191,32 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
                 <input
                   type="file"
                   multiple
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   onChange={(e) => {
-                    const files = Array.from(e.target.files || []);
-                    const newItems = files.map((file) => ({
-                      id: `new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                    const selectedFiles = Array.from(e.target.files || []);
+                    e.target.value = ''; // Reset file input so same files can be re-selected
+                    if (selectedFiles.length === 0) return;
+
+                    const oversized = selectedFiles.filter(
+                      (file) => file.size > MAX_IMAGE_FILE_BYTES,
+                    );
+                    if (oversized.length > 0) {
+                      toast.warning('Деякі файли перевищують ліміт 5 МБ і були пропущені');
+                    }
+
+                    const validSizeFiles = selectedFiles.filter(
+                      (file) => file.size <= MAX_IMAGE_FILE_BYTES,
+                    );
+                    if (validSizeFiles.length === 0) return;
+
+                    const newItems: MediaItem[] = validSizeFiles.map((file) => ({
+                      id: `new-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
                       file,
                       previewUrl: URL.createObjectURL(file),
                       isExisting: false,
                     }));
                     setMediaFiles((prev) => [...prev, ...newItems]);
-                    e.target.value = ''; // Reset file input so same files can be re-selected
                   }}
                 />
                 <div className="pointer-events-none flex flex-col items-center justify-center gap-1.5 text-center select-none">
@@ -1206,7 +1228,7 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
                     Оберіть зображення для галереї
                   </span>
                   <span className="text-[10px] text-neutral-400">
-                    Можна обрати декілька файлів. До 5MB кожен.
+                    Можна обрати декілька файлів. До 5MB кожен (JPG, PNG, WEBP).
                   </span>
                 </div>
               </div>
@@ -1282,13 +1304,11 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
                           <button
                             type="button"
                             onClick={() => {
-                              setMediaFiles((prev) => {
-                                const target = prev[idx];
-                                if (!target.isExisting) {
-                                  URL.revokeObjectURL(target.previewUrl);
-                                }
-                                return prev.filter((_, i) => i !== idx);
-                              });
+                              const target = mediaFiles[idx];
+                              if (target && !target.isExisting) {
+                                URL.revokeObjectURL(target.previewUrl);
+                              }
+                              setMediaFiles((prev) => prev.filter((_, i) => i !== idx));
                             }}
                             className="cursor-pointer rounded border border-rose-100 bg-white p-1 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
                             title="Видалити"
@@ -1382,14 +1402,14 @@ const AdminProductForm = ({ product, isEdit = false }: AdminProductFormProps) =>
                     if (selectedFiles.length === 0) return;
 
                     const oversized = selectedFiles.filter(
-                      (file) => file.size > MAX_MARKETPLACE_FILE_BYTES,
+                      (file) => file.size > MAX_IMAGE_FILE_BYTES,
                     );
                     if (oversized.length > 0) {
                       toast.warning('Деякі файли перевищують ліміт 5 МБ і були пропущені');
                     }
 
                     const validSizeFiles = selectedFiles.filter(
-                      (file) => file.size <= MAX_MARKETPLACE_FILE_BYTES,
+                      (file) => file.size <= MAX_IMAGE_FILE_BYTES,
                     );
                     if (validSizeFiles.length === 0) return;
 
