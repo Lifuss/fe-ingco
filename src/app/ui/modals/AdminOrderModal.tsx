@@ -52,6 +52,7 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
   const USD = useAppSelector(selectUSDRate);
   const [updateOrder, { isLoading: isUpdating }] = useUpdateDashboardOrderMutation();
   const [draftOrder, setDraftOrder] = useState<{ source: Order; draft: Order } | null>(null);
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
   const [resetKey, setResetKey] = useState(0);
   const [isPrinting, setIsPrinting] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
@@ -69,6 +70,7 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
 
   const handleCloseModal = () => {
     setDraftOrder(null);
+    setQuantityDrafts({});
     setResetKey((prev) => prev + 1);
     closeModal();
   };
@@ -88,8 +90,70 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
       }, 0)
     : Math.ceil(Number(totalPrice));
 
+  const updateProductQuantity = (productId: number, nextQty: number) => {
+    const safeQty = Math.max(1, Math.floor(nextQty));
+    const updatedProducts = selectedOrder.products.map((item) => {
+      if (item.id === productId) {
+        return {
+          ...item,
+          quantity: safeQty,
+          totalPriceByOneProduct: +(safeQty * (item.price || 0)).toFixed(2),
+        };
+      }
+      return item;
+    });
+    setSelectedOrder({
+      ...selectedOrder,
+      products: updatedProducts,
+      totalPrice: Number(
+        updatedProducts
+          .reduce((acc, item) => acc + Number(item.totalPriceByOneProduct || 0), 0)
+          .toFixed(2),
+      ),
+    });
+  };
+
   const handleSubmitAttempt = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    // Flush and clamp any in-progress quantity drafts before opening confirmation
+    let hasInvalidDraft = false;
+    const prefix = `${selectedOrder.id}-${resetKey}-`;
+    const activeDraftEntries = Object.entries(quantityDrafts).filter(([key]) =>
+      key.startsWith(prefix),
+    );
+    if (activeDraftEntries.length > 0) {
+      const updatedProducts = selectedOrder.products.map((item) => {
+        const draftRaw = quantityDrafts[`${prefix}${item.id}`];
+        if (draftRaw === undefined) return item;
+        const parsed = Number(draftRaw);
+        if (draftRaw.trim() === '' || !Number.isFinite(parsed) || parsed < 1) {
+          hasInvalidDraft = true;
+          return {
+            ...item,
+            quantity: 1,
+            totalPriceByOneProduct: +(1 * (item.price || 0)).toFixed(2),
+          };
+        }
+        return item;
+      });
+      if (hasInvalidDraft) {
+        toast.error('Кількість товару не може бути менше 1', {
+          autoClose: 1000,
+        });
+        setSelectedOrder({
+          ...selectedOrder,
+          products: updatedProducts,
+          totalPrice: Number(
+            updatedProducts
+              .reduce((acc, item) => acc + Number(item.totalPriceByOneProduct || 0), 0)
+              .toFixed(2),
+          ),
+        });
+      }
+      setQuantityDrafts({});
+    }
+
     setShowSubmitConfirm(true);
   };
 
@@ -141,6 +205,7 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
 
   const handleConfirmReset = () => {
     setDraftOrder(null);
+    setQuantityDrafts({});
     setResetKey((prev) => prev + 1);
   };
 
@@ -378,6 +443,13 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
                         const sumPriceText = !isRetail
                           ? `$${product?.totalPriceByOneProduct || 0} / ${itemTotalUah} ₴`
                           : `${product?.totalPriceByOneProduct || 0} грн`;
+                        const draftKey = product?.id
+                          ? `${selectedOrder.id}-${resetKey}-${product.id}`
+                          : '';
+                        const quantityValue =
+                          draftKey && draftKey in quantityDrafts
+                            ? quantityDrafts[draftKey]
+                            : String(product.quantity ?? 1);
 
                         return (
                           <tr
@@ -393,42 +465,34 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
                             <td className="px-4 py-2.5 text-center">
                               <input
                                 type="number"
-                                defaultValue={product.quantity || 0}
+                                min={1}
+                                step={1}
+                                value={quantityValue}
                                 className="mx-auto w-14 rounded-md border border-neutral-300 bg-white px-1.5 py-1 text-center text-xs font-bold text-neutral-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
                                 onChange={(e) => {
                                   if (!product?.id) return;
-                                  const value = e.currentTarget.value;
-                                  const updatedProducts = selectedOrder?.products.map((item) => {
-                                    if (item.id === product.id) {
-                                      return {
-                                        ...item,
-                                        quantity: Number(value),
-                                        totalPriceByOneProduct: +(
-                                          Number(value) * (item.price || 0)
-                                        ).toFixed(2),
-                                      };
-                                    }
-                                    return item;
-                                  });
-                                  if (+value > 0) {
-                                    setSelectedOrder({
-                                      ...selectedOrder,
-                                      products: updatedProducts,
-                                      totalPrice: Number(
-                                        updatedProducts
-                                          ?.reduce(
-                                            (acc, item) =>
-                                              acc + Number(item.totalPriceByOneProduct || 0),
-                                            0,
-                                          )
-                                          .toFixed(2) || 0,
-                                      ),
-                                    });
-                                  } else {
+                                  const raw = e.currentTarget.value;
+                                  setQuantityDrafts((prev) => ({ ...prev, [draftKey]: raw }));
+                                  const parsed = Number(raw);
+                                  if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 1) {
+                                    updateProductQuantity(product.id, parsed);
+                                  }
+                                }}
+                                onBlur={() => {
+                                  if (!product?.id || !(draftKey in quantityDrafts)) return;
+                                  const raw = quantityDrafts[draftKey];
+                                  const parsed = Number(raw);
+                                  if (raw.trim() === '' || !Number.isFinite(parsed) || parsed < 1) {
                                     toast.error('Кількість товару не може бути менше 1', {
                                       autoClose: 1000,
                                     });
+                                    updateProductQuantity(product.id, 1);
                                   }
+                                  setQuantityDrafts((prev) => {
+                                    const next = { ...prev };
+                                    delete next[draftKey];
+                                    return next;
+                                  });
                                 }}
                               />
                             </td>

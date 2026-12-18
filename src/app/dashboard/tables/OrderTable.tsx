@@ -151,7 +151,13 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
   const handleExcelClick = async (e: React.MouseEvent, order: Order) => {
     e.stopPropagation();
     toast.info(`Формування Excel файлу для замовлення №${order.orderCode}...`);
-    await printOrderExcel(order);
+    try {
+      await printOrderExcel(order);
+    } catch {
+      toast.error(
+        `Не вдалося згенерувати Excel-файл для замовлення №${order.orderCode}. Спробуйте ще раз`,
+      );
+    }
   };
 
   const handleFilterClick = (statusValue: StatusType) => {

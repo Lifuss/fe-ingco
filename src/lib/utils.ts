@@ -248,6 +248,7 @@ export const printOrderExcel = async (order: Order) => {
     window.URL.revokeObjectURL(url);
   } catch (error) {
     console.error('Помилка при завантаженні Excel-файлу:', error);
+    throw error;
   }
 };
 
