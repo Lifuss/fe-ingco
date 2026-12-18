@@ -91,26 +91,28 @@ export default function RegisterPartnerForm() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-base" htmlFor="lastName">
-                Прізвище <span className="text-red">*</span>
+                Прізвище <span className="text-red-500">*</span>
               </label>
               <input
-                className="border-input-border block w-full rounded-2xl border py-[16px] pl-4 text-base outline-2 placeholder:text-gray-500"
+                className="border-input-border block w-full rounded-2xl border py-[16px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500"
                 id="lastName"
                 type="text"
                 placeholder="Прізвище"
+                autoComplete="family-name"
                 {...register('lastName')}
               />
               {errors.lastName && <p className={errorClassName}>{errors.lastName.message}</p>}
             </div>
             <div>
               <label className="mb-1.5 block text-base" htmlFor="firstName">
-                Ім&apos;я <span className="text-red">*</span>
+                Ім&apos;я <span className="text-red-500">*</span>
               </label>
               <input
-                className="border-input-border block w-full rounded-2xl border py-[16px] pl-4 text-base outline-2 placeholder:text-gray-500"
+                className="border-input-border block w-full rounded-2xl border py-[16px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500"
                 id="firstName"
                 type="text"
                 placeholder="Ім'я"
+                autoComplete="given-name"
                 {...register('firstName')}
               />
               {errors.firstName && <p className={errorClassName}>{errors.firstName.message}</p>}
@@ -121,10 +123,11 @@ export default function RegisterPartnerForm() {
               По батькові
             </label>
             <input
-              className="border-input-border block w-full rounded-2xl border py-[16px] pl-4 text-base outline-2 placeholder:text-gray-500"
+              className="border-input-border block w-full rounded-2xl border py-[16px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500"
               id="surName"
               type="text"
               placeholder="По батькові (необов'язково)"
+              autoComplete="additional-name"
               {...register('surName')}
             />
             {errors.surName && <p className={errorClassName}>{errors.surName.message}</p>}
@@ -132,28 +135,28 @@ export default function RegisterPartnerForm() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-base" htmlFor="phone">
-                Номер телефону <span className="text-red">*</span>
+                Номер телефону <span className="text-red-500">*</span>
               </label>
               <input
-                className="border-input-border block w-full rounded-2xl border py-[16px] pl-4 text-base outline-2 placeholder:text-gray-500"
+                className="border-input-border block w-full rounded-2xl border py-[16px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500"
                 id="phone"
-                type="phone"
-                placeholder="+38067..."
-                defaultValue="+"
+                type="tel"
+                placeholder="+380671234567"
+                autoComplete="tel"
                 {...register('phone')}
               />
               {errors.phone && <p className={errorClassName}>{errors.phone.message}</p>}
             </div>
             <div>
               <label className="mb-1.5 block text-base" htmlFor="edrpou">
-                Код ЄДРПОУ або ІПН <span className="text-red">*</span>
+                Код ЄДРПОУ або ІПН <span className="text-red-500">*</span>
               </label>
               <input
-                className="border-input-border block w-full rounded-2xl border py-[16px] pl-4 text-base outline-2 placeholder:text-gray-500"
+                className="border-input-border block w-full rounded-2xl border py-[16px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500"
                 id="edrpou"
                 type="text"
                 inputMode="numeric"
-                placeholder="8 цифр (ЄДРПОУ) або 10 цифр (ІПН ФОП)"
+                placeholder="8 або 10 цифр"
                 {...register('edrpou')}
               />
               {errors.edrpou && <p className={errorClassName}>{errors.edrpou.message}</p>}
@@ -161,13 +164,14 @@ export default function RegisterPartnerForm() {
           </div>
           <div>
             <label className="mb-1.5 block text-base" htmlFor="email">
-              Email <span className="text-red">*</span>
+              Email <span className="text-red-500">*</span>
             </label>
             <input
-              className="border-input-border block w-full rounded-2xl border py-[16px] pl-4 text-base outline-2 placeholder:text-gray-500"
+              className="border-input-border block w-full rounded-2xl border py-[16px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500"
               id="email"
               type="email"
               placeholder="Ваш email"
+              autoComplete="email"
               {...register('email')}
             />
             {errors.email && <p className={errorClassName}>{errors.email.message}</p>}
@@ -177,7 +181,7 @@ export default function RegisterPartnerForm() {
               Розкажіть про себе
             </label>
             <textarea
-              className="border-input-border block max-h-56 w-full rounded-2xl border pt-[10px] pb-[20px] pl-4 text-base outline-2 placeholder:text-gray-500"
+              className="border-input-border block max-h-56 w-full rounded-2xl border pt-[10px] pr-4 pb-[20px] pl-4 text-base outline-2 placeholder:text-gray-500"
               id="about"
               placeholder="Необов'язкове поле про свою діяльність..."
               {...register('about')}
@@ -191,7 +195,7 @@ export default function RegisterPartnerForm() {
           action="signup_partner"
           onVerify={setTurnstileToken}
           onExpire={() => setTurnstileToken('')}
-          className="my-3 flex justify-center"
+          className="my-2 flex justify-center"
         />
 
         <Button

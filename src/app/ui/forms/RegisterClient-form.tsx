@@ -20,7 +20,7 @@ import PasswordStrengthIndicator from './PasswordStrengthIndicator';
 type RegisterFormData = z.infer<typeof registerClientSchema>;
 
 export const inputStyle =
-  'block w-full rounded-2xl border border-input-border py-[16px] pl-4 text-base outline-2 placeholder:text-gray-500';
+  'block w-full rounded-2xl border border-input-border py-[16px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500';
 const errorClassName = 'max-w-[22em] p-1 text-red-500 text-sm';
 
 export default function RegisterClientForm() {
@@ -38,7 +38,7 @@ export default function RegisterClientForm() {
     reset,
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerClientSchema),
-    mode: 'onChange',
+    mode: 'onTouched',
   });
 
   const passwordValue = useWatch({ control, name: 'password' }) || '';
@@ -90,13 +90,14 @@ export default function RegisterClientForm() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-base" htmlFor="lastName">
-                Прізвище <span className="text-red">*</span>
+                Прізвище <span className="text-red-500">*</span>
               </label>
               <input
                 className={inputStyle}
                 id="lastName"
                 type="text"
                 placeholder="Прізвище"
+                autoComplete="family-name"
                 {...register('lastName')}
               />
               {errors.lastName && <p className={errorClassName}>{errors.lastName.message}</p>}
@@ -104,13 +105,14 @@ export default function RegisterClientForm() {
 
             <div>
               <label className="mb-1.5 block text-base" htmlFor="firstName">
-                Ім&apos;я <span className="text-red">*</span>
+                Ім&apos;я <span className="text-red-500">*</span>
               </label>
               <input
                 className={inputStyle}
                 id="firstName"
                 type="text"
                 placeholder="Ім'я"
+                autoComplete="given-name"
                 {...register('firstName')}
               />
               {errors.firstName && <p className={errorClassName}>{errors.firstName.message}</p>}
@@ -125,6 +127,7 @@ export default function RegisterClientForm() {
               id="surName"
               type="text"
               placeholder="По батькові (необов'язково)"
+              autoComplete="additional-name"
               {...register('surName')}
             />
             {errors.surName && <p className={errorClassName}>{errors.surName.message}</p>}
@@ -132,14 +135,14 @@ export default function RegisterClientForm() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-base" htmlFor="phone">
-                Номер телефону <span className="text-red">*</span>
+                Номер телефону <span className="text-red-500">*</span>
               </label>
               <input
                 className={inputStyle}
                 id="phone"
-                type="phone"
-                placeholder="+38067..."
-                defaultValue="+"
+                type="tel"
+                placeholder="+380671234567"
+                autoComplete="tel"
                 {...register('phone')}
               />
               {errors.phone && <p className={errorClassName}>{errors.phone.message}</p>}
@@ -148,8 +151,7 @@ export default function RegisterClientForm() {
               <label className="mb-1.5 block text-base" htmlFor="email">
                 <div className="inline-flex w-full items-center justify-between">
                   <div>
-                    Email
-                    <span className="text-red">*</span>
+                    Email <span className="text-red-500">*</span>
                   </div>
                   <span
                     className="cursor-help text-gray-400 hover:text-gray-600"
@@ -164,6 +166,7 @@ export default function RegisterClientForm() {
                 id="email"
                 type="email"
                 placeholder="Ваш email"
+                autoComplete="email"
                 {...register('email')}
               />
               {errors.email && <p className={errorClassName}>{errors.email.message}</p>}
@@ -171,11 +174,12 @@ export default function RegisterClientForm() {
           </div>
           <div>
             <label className="mb-2 block text-base" htmlFor="password">
-              Пароль <span className="text-red">*</span>
+              Пароль <span className="text-red-500">*</span>
             </label>
             <PasswordInput
               id="password"
               placeholder="Пароль"
+              autoComplete="new-password"
               error={!!errors.password}
               {...register('password')}
             />
@@ -184,11 +188,12 @@ export default function RegisterClientForm() {
           </div>
           <div>
             <label className="mb-2 block text-base" htmlFor="checkPassword">
-              Повторіть пароль <span className="text-red">*</span>
+              Повторіть пароль <span className="text-red-500">*</span>
             </label>
             <PasswordInput
               id="checkPassword"
               placeholder="Повторіть пароль"
+              autoComplete="new-password"
               error={!!errors.checkPassword}
               {...register('checkPassword')}
             />
@@ -203,7 +208,7 @@ export default function RegisterClientForm() {
           action="signup_client"
           onVerify={setTurnstileToken}
           onExpire={() => setTurnstileToken('')}
-          className="my-3 flex justify-center"
+          className="my-2 flex justify-center"
         />
 
         <Button

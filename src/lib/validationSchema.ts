@@ -1,7 +1,18 @@
 import { z } from 'zod';
 
-const nameRegex = /^[A-Za-zА-Яа-яЁёІіЇїЄєҐґ'`]+$/;
+const nameRegex = /^(?=.*[A-Za-zА-Яа-яЁёІіЇїЄєҐґ])[A-Za-zА-Яа-яЁёІіЇїЄєҐґ'`\u2019-]+$/;
 export const edrpouOrIpnRegex = /^(?:\d{8}|\d{10})$/;
+
+const normalizePhone = (value: string): string => {
+  const cleaned = value.replace(/[\s\-()]/g, '');
+  if (/^0\d{9}$/.test(cleaned)) {
+    return `+380${cleaned.slice(1)}`;
+  }
+  if (/^380\d{9}$/.test(cleaned)) {
+    return `+${cleaned}`;
+  }
+  return cleaned;
+};
 
 export const basePasswordSchema = z
   .string()
@@ -10,22 +21,51 @@ export const basePasswordSchema = z
   .regex(/[A-Z]/, 'Пароль повинен містити хоча б одну велику літеру (A-Z)')
   .regex(/[a-z]/, 'Пароль повинен містити хоча б одну малу літеру (a-z)')
   .regex(/[0-9\W_]/, 'Пароль повинен містити хоча б одну цифру або спецсимвол');
-const baseEmailSchema = z.string().email('Некоректний формат email');
+const baseEmailSchema = z.string().trim().email('Некоректний формат email');
 const basePhoneSchema = z
   .string()
-  .regex(
-    /^\+?[1-9]\d{1,14}$/,
-    'Номер телефону повинен бути валідним міжнародним номером, починатися з + та містити до 15 цифр',
+  .transform(normalizePhone)
+  .pipe(
+    z
+      .string()
+      .regex(
+        /^\+[1-9]\d{6,14}$/,
+        'Введіть коректний номер телефону, наприклад +380671234567 або 0671234567',
+      ),
   );
 const baseNameSchema = z
   .string()
+  .trim()
   .min(2, 'Поле повинно містити принаймні 2 символи')
   .max(60, 'Поле не повинно перевищувати 60 символів');
 
-const optionalSurNameSchema = baseNameSchema
-  .regex(nameRegex, 'По батькові може містити тільки літери')
-  .optional()
-  .or(z.literal(''));
+const optionalSurNameSchema = z
+  .string()
+  .trim()
+  .superRefine((val, ctx) => {
+    if (val === '') return;
+    if (val.length < 2) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Поле повинно містити принаймні 2 символи',
+      });
+      return;
+    }
+    if (val.length > 60) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Поле не повинно перевищувати 60 символів',
+      });
+      return;
+    }
+    if (!nameRegex.test(val)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'По батькові може містити тільки літери',
+      });
+    }
+  })
+  .optional();
 
 // -----SCHEMAS------
 export const registerPartnerSchema = z.object({
@@ -68,11 +108,7 @@ const baseDeliverySchema = z.object({
 export const retailCheckoutSchema = baseDeliverySchema.extend({
   firstName: baseNameSchema.regex(nameRegex, 'Ім’я може містити тільки літери'),
   lastName: baseNameSchema.regex(nameRegex, 'Прізвище може містити тільки літери'),
-  surName: z
-    .string()
-    .regex(nameRegex, 'По батькові може містити тільки літери')
-    .optional()
-    .or(z.literal('')),
+  surName: optionalSurNameSchema,
   phone: basePhoneSchema,
   email: baseEmailSchema,
   paymentMethod: z.enum(['CARD', 'CASH', 'ENTERPRISE']),

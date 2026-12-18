@@ -66,11 +66,15 @@ const ForgotClient = () => {
         ) : (
           <>
             <input
-              className="border-input-border peer block w-full rounded-2xl border py-[20px] pl-4 text-base outline-2 placeholder:text-gray-500 disabled:cursor-not-allowed disabled:bg-gray-100"
+              className="border-input-border peer block w-full rounded-2xl border py-[20px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500 disabled:cursor-not-allowed disabled:bg-gray-100"
               id="resetPassword"
               type="text"
               name="resetPassword"
               placeholder="email або логін"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               disabled={isLoading}
               required
             />

@@ -13,12 +13,12 @@ export const metadata: Metadata = generatePageMetadata({
 
 function LoginPage() {
   return (
-    <main className="flex items-start justify-center py-10 md:h-screen">
+    <div className="flex items-start justify-center py-10 md:min-h-[60vh]">
       <div className="relative mx-auto flex w-full max-w-[450px] flex-col">
         <SwitchAuthButtons />
         <LoginForm />
       </div>
-    </main>
+    </div>
   );
 }
 

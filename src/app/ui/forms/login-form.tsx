@@ -54,14 +54,18 @@ function LoginForm() {
         <div className="w-full">
           <div>
             <label className="mb-2 block text-base" htmlFor="login">
-              Логін
+              Email або логін
             </label>
             <input
-              className="peer border-input-border block w-full rounded-2xl border py-[20px] pl-4 text-base outline-2 placeholder:text-gray-500"
+              className="peer border-input-border block w-full rounded-2xl border py-[20px] pr-4 pl-4 text-base outline-2 placeholder:text-gray-500"
               id="login"
               type="text"
               name="login"
-              placeholder="Ваш лоігн"
+              placeholder="example@gmail.com або логін"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
             />
           </div>
@@ -73,6 +77,7 @@ function LoginForm() {
               id="password"
               name="password"
               placeholder="Введіть пароль"
+              autoComplete="current-password"
               required
               minLength={6}
             />

@@ -134,6 +134,7 @@ export default function RetailCheckoutForm({
             <input
               type="text"
               placeholder="Іван"
+              autoComplete="given-name"
               {...register('firstName')}
               className="rounded-lg border border-gray-300 p-2.5 transition-colors outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
             />
@@ -148,6 +149,7 @@ export default function RetailCheckoutForm({
             <input
               type="text"
               placeholder="Петренко"
+              autoComplete="family-name"
               {...register('lastName')}
               className="rounded-lg border border-gray-300 p-2.5 transition-colors outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
             />
@@ -162,6 +164,7 @@ export default function RetailCheckoutForm({
             <input
               type="tel"
               placeholder="+380..."
+              autoComplete="tel"
               {...register('phone')}
               className="rounded-lg border border-gray-300 p-2.5 transition-colors outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
             />
@@ -176,6 +179,7 @@ export default function RetailCheckoutForm({
             <input
               type="email"
               placeholder="example@mail.com"
+              autoComplete="email"
               {...register('email')}
               className="rounded-lg border border-gray-300 p-2.5 transition-colors outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
             />
@@ -193,6 +197,7 @@ export default function RetailCheckoutForm({
             <input
               type="text"
               placeholder="Олександрович"
+              autoComplete="additional-name"
               {...register('surName')}
               className="rounded-lg border border-gray-300 p-2.5 transition-colors outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
             />
