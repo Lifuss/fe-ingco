@@ -1,4 +1,4 @@
-import { createAsyncThunk } from '@reduxjs/toolkit';
+import { createAsyncThunk, ThunkDispatch, UnknownAction } from '@reduxjs/toolkit';
 import axios from 'axios';
 import { AppStore, RootState } from '../store';
 import { toast } from 'react-toastify';
@@ -161,6 +161,43 @@ export const clearToken = () => {
   }
 };
 
+interface AuthSessionPayload {
+  token?: string;
+  role?: string;
+  isB2b?: boolean;
+  isB2B?: boolean;
+}
+
+async function persistSessionAndSyncCart(
+  data: AuthSessionPayload,
+  dispatch: ThunkDispatch<unknown, unknown, UnknownAction>,
+  getState: () => RootState,
+) {
+  if (!data?.token) return;
+
+  setToken(data.token, data.role);
+
+  // Auto-migrate guest cart from localStorageCart
+  const state = getState();
+  const guestCart = state.persistedAuthReducer?.localStorageCart;
+  if (guestCart && guestCart.length > 0) {
+    const isRetail = !(data.isB2b || data.isB2B);
+    const syncUrl = isRetail ? '/users/cart/retail/sync' : '/users/cart/sync';
+    try {
+      await apiIngco.post(syncUrl, {
+        items: guestCart.map((item) => ({
+          productId: item.productId?.id || item.id,
+          quantity: item.quantity,
+        })),
+      });
+      dispatch(clearLocalStorageCart());
+      dispatch(baseApi.util.invalidateTags([{ type: 'Cart', id: isRetail ? 'RETAIL' : 'B2B' }]));
+    } catch (syncErr) {
+      console.error('Failed to auto-migrate guest cart on auth:', syncErr);
+    }
+  }
+}
+
 export const loginThunk = createAsyncThunk(
   'auth/login',
   async (credentials: LoginCredentials, { dispatch, getState, rejectWithValue }) => {
@@ -171,29 +208,7 @@ export const loginThunk = createAsyncThunk(
         throw new Error(`HTTP error: ${response.status}`);
       }
 
-      setToken(response.data.token, response.data.role);
-
-      // Auto-migrate guest cart from localStorageCart
-      const state = getState() as RootState;
-      const guestCart = state.persistedAuthReducer?.localStorageCart;
-      if (guestCart && guestCart.length > 0) {
-        const isRetail = !(response.data.isB2b || response.data.isB2B);
-        const syncUrl = isRetail ? '/users/cart/retail/sync' : '/users/cart/sync';
-        try {
-          await apiIngco.post(syncUrl, {
-            items: guestCart.map((item) => ({
-              productId: item.productId?.id || item.id,
-              quantity: item.quantity,
-            })),
-          });
-          dispatch(clearLocalStorageCart());
-          dispatch(
-            baseApi.util.invalidateTags([{ type: 'Cart', id: isRetail ? 'RETAIL' : 'B2B' }]),
-          );
-        } catch (syncErr) {
-          console.error('Failed to auto-migrate guest cart on login:', syncErr);
-        }
-      }
+      await persistSessionAndSyncCart(response.data, dispatch, getState as () => RootState);
 
       return response.data;
     } catch (error) {
@@ -220,11 +235,15 @@ export const registerThunk = createAsyncThunk(
 
 export const registerClientThunk = createAsyncThunk(
   'auth/registerClient',
-  async (credentials: RegisterB2CCredentials, { rejectWithValue }) => {
+  async (credentials: RegisterB2CCredentials, { dispatch, getState, rejectWithValue }) => {
     try {
       const response = await apiIngco.post('/users/register/client', credentials);
       if (response.status < 200 || response.status >= 300) {
         throw new Error(`HTTP error: ${response.status}`);
+      }
+
+      if (response.data?.token) {
+        await persistSessionAndSyncCart(response.data, dispatch, getState as () => RootState);
       }
 
       return response.data;

@@ -8,6 +8,7 @@ export interface PasswordCriterion {
   id: string;
   label: string;
   isValid: boolean;
+  required?: boolean;
 }
 
 export interface PasswordStrengthIndicatorProps {
@@ -19,8 +20,9 @@ export function getPasswordCriteria(password: string = ''): PasswordCriterion[] 
   return [
     {
       id: 'length',
-      label: 'Від 8 до 20 символів',
-      isValid: password.length >= 8 && password.length <= 20,
+      label: 'Мінімум 8 символів',
+      isValid: password.length >= 8 && password.length <= 64,
+      required: true,
     },
     {
       id: 'uppercase',
@@ -45,7 +47,11 @@ export default function PasswordStrengthIndicator({
   className,
 }: PasswordStrengthIndicatorProps) {
   const criteria = useMemo(() => getPasswordCriteria(password), [password]);
-  const score = useMemo(() => criteria.filter((c) => c.isValid).length, [criteria]);
+  const requiredCriteria = useMemo(() => criteria.filter((c) => c.required), [criteria]);
+  const optionalCriteria = useMemo(() => criteria.filter((c) => !c.required), [criteria]);
+  const hasMinLength = password.length >= 8 && password.length <= 64;
+  const rawScore = useMemo(() => criteria.filter((c) => c.isValid).length, [criteria]);
+  const displayScore = password.length > 0 && !hasMinLength ? 1 : rawScore;
 
   const strengthConfig = useMemo(() => {
     if (!password) {
@@ -55,7 +61,21 @@ export default function PasswordStrengthIndicator({
         textColor: 'text-gray-400',
       };
     }
-    switch (score) {
+    if (password.length > 64) {
+      return {
+        label: 'Задовгий (макс. 64)',
+        barColor: 'bg-red-400',
+        textColor: 'text-red-500',
+      };
+    }
+    if (!hasMinLength) {
+      return {
+        label: 'Короткий (мін. 8)',
+        barColor: 'bg-red-400',
+        textColor: 'text-red-500',
+      };
+    }
+    switch (displayScore) {
       case 1:
         return {
           label: 'Слабкий',
@@ -87,7 +107,7 @@ export default function PasswordStrengthIndicator({
           textColor: 'text-red-400',
         };
     }
-  }, [password, score]);
+  }, [password, hasMinLength, displayScore]);
 
   return (
     <div
@@ -110,12 +130,12 @@ export default function PasswordStrengthIndicator({
       <div
         className="grid grid-cols-4 gap-1.5"
         role="progressbar"
-        aria-valuenow={score}
+        aria-valuenow={displayScore}
         aria-valuemin={0}
         aria-valuemax={4}
       >
         {[1, 2, 3, 4].map((step) => {
-          const isFilled = password.length > 0 && score >= step;
+          const isFilled = password.length > 0 && displayScore >= step;
           return (
             <div
               key={step}
@@ -128,14 +148,14 @@ export default function PasswordStrengthIndicator({
         })}
       </div>
 
-      {/* Checklist bullet points */}
-      <div className="grid grid-cols-1 gap-1.5 pt-0.5 text-xs sm:grid-cols-2">
-        {criteria.map((item) => (
+      {/* Required rule */}
+      <div className="space-y-1.5 pt-0.5 text-xs">
+        {requiredCriteria.map((item) => (
           <div
             key={item.id}
             className={clsx(
               'flex items-center gap-1.5 transition-colors duration-200',
-              item.isValid ? 'font-medium text-emerald-700' : 'text-gray-500',
+              item.isValid ? 'font-medium text-emerald-700' : 'text-gray-600',
             )}
           >
             <span
@@ -146,9 +166,40 @@ export default function PasswordStrengthIndicator({
             >
               <Check size={11} strokeWidth={item.isValid ? 3 : 2} />
             </span>
-            <span>{item.label}</span>
+            <span>
+              {item.label}{' '}
+              <span className="text-[11px] font-normal text-gray-400">(обов&apos;язково)</span>
+            </span>
           </div>
         ))}
+      </div>
+
+      {/* Optional strength recommendations */}
+      <div className="border-t border-gray-200/70 pt-2">
+        <p className="mb-1.5 text-[11px] text-gray-400">
+          Рекомендації для надійності (необов&apos;язково):
+        </p>
+        <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
+          {optionalCriteria.map((item) => (
+            <div
+              key={item.id}
+              className={clsx(
+                'flex items-center gap-1.5 transition-colors duration-200',
+                item.isValid ? 'font-medium text-emerald-700' : 'text-gray-500',
+              )}
+            >
+              <span
+                className={clsx(
+                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors duration-200',
+                  item.isValid ? 'bg-emerald-100 text-emerald-600' : 'bg-gray-200 text-gray-400',
+                )}
+              >
+                <Check size={11} strokeWidth={item.isValid ? 3 : 2} />
+              </span>
+              <span>{item.label}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

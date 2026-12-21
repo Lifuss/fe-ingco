@@ -4,6 +4,7 @@ import {
   loginThunk,
   logoutThunk,
   refreshTokenThunk,
+  registerClientThunk,
   registerThunk,
 } from './operation';
 import { Product } from '@/lib/types';
@@ -53,6 +54,25 @@ const initialState: AuthState = {
   isB2b: false,
   isLoading: false,
 };
+
+function applyAuthenticatedSession(state: AuthState, payload: unknown, overrideIsB2b?: boolean) {
+  const raw = payload as { token: string; isB2b?: boolean };
+  state.token = raw.token;
+  state.isAuthenticated = true;
+  const normalizedUser = normalizeUser(payload);
+  state.isB2b =
+    overrideIsB2b !== undefined ? overrideIsB2b : (normalizedUser.isB2b ?? Boolean(raw.isB2b));
+  state.isLoading = false;
+  state.user.isVerified = normalizedUser.isVerified;
+  state.user.login = normalizedUser.login;
+  state.user.role = normalizedUser.role;
+  state.user.favorites = normalizedUser.favorites as unknown as Product[];
+  state.user.firstName = normalizedUser.firstName;
+  state.user.lastName = normalizedUser.lastName;
+  state.user.email = normalizedUser.email;
+  state.user.phone = normalizedUser.phone;
+  state.user.surName = normalizedUser.surName;
+}
 
 const authStateSlice = createSlice({
   name: 'authSlice',
@@ -107,13 +127,18 @@ const authStateSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(registerThunk.fulfilled, (state, { payload }) => {
-        state.token = payload.token;
-        const normalizedUser = normalizeUser(payload);
-        state.user.isVerified = normalizedUser.isVerified;
-        state.user.login = normalizedUser.login;
-        state.user.role = normalizedUser.role;
-        state.isAuthenticated = true;
-        state.isLoading = false;
+        if (payload?.token) {
+          applyAuthenticatedSession(state, payload);
+        } else {
+          state.isLoading = false;
+        }
+      })
+      .addCase(registerClientThunk.fulfilled, (state, { payload }) => {
+        if (payload?.token) {
+          applyAuthenticatedSession(state, payload, false);
+        } else {
+          state.isLoading = false;
+        }
       })
       .addCase(logoutThunk.fulfilled, (state) => {
         Object.assign(state, initialState);
@@ -127,26 +152,14 @@ const authStateSlice = createSlice({
       .addMatcher(
         isAnyOf(loginThunk.fulfilled, refreshTokenThunk.fulfilled),
         (state, { payload }) => {
-          state.token = payload.token;
-          state.isAuthenticated = true;
-          state.isB2b = payload.isB2b;
-          state.isLoading = false;
-          const normalizedUser = normalizeUser(payload);
-          state.user.isVerified = normalizedUser.isVerified;
-          state.user.login = normalizedUser.login;
-          state.user.role = normalizedUser.role;
-          state.user.favorites = normalizedUser.favorites as unknown as Product[];
-          state.user.firstName = normalizedUser.firstName;
-          state.user.lastName = normalizedUser.lastName;
-          state.user.email = normalizedUser.email;
-          state.user.phone = normalizedUser.phone;
-          state.user.surName = normalizedUser.surName;
+          applyAuthenticatedSession(state, payload);
         },
       )
       .addMatcher(
         isAnyOf(
           loginThunk.pending,
           registerThunk.pending,
+          registerClientThunk.pending,
           refreshTokenThunk.pending,
           logoutThunk.pending,
         ),
@@ -158,7 +171,12 @@ const authStateSlice = createSlice({
         state.isLoading = false;
       })
       .addMatcher(
-        isAnyOf(loginThunk.rejected, refreshTokenThunk.rejected, registerThunk.rejected),
+        isAnyOf(
+          loginThunk.rejected,
+          refreshTokenThunk.rejected,
+          registerThunk.rejected,
+          registerClientThunk.rejected,
+        ),
         (state) => {
           state.isLoading = false;
           state.isAuthenticated = false;

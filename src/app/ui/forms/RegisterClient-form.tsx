@@ -4,10 +4,9 @@ import { Button } from '../buttons/button';
 import Link from 'next/link';
 import { useAppDispatch, useAppSelector } from '@/lib/hooks';
 import { useEffect, useState } from 'react';
-import { redirect, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { registerClientThunk } from '@/lib/appState/user/operation';
 import { toast } from 'react-toastify';
-import { CircleHelp } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerClientSchema } from '@/lib/validationSchema';
@@ -29,6 +28,7 @@ export default function RegisterClientForm() {
   const router = useRouter();
   const [turnstileToken, setTurnstileToken] = useState<string>('');
   const [turnstileKey, setTurnstileKey] = useState<number>(0);
+  const [isAutoLoggingIn, setIsAutoLoggingIn] = useState<boolean>(false);
 
   const {
     register,
@@ -44,19 +44,18 @@ export default function RegisterClientForm() {
   const passwordValue = useWatch({ control, name: 'password' }) || '';
 
   useEffect(() => {
-    if (isAuthenticated) {
-      redirect('/');
+    if (isAuthenticated && !isAutoLoggingIn) {
+      router.replace('/');
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isAutoLoggingIn, router]);
 
   const onSubmit = async (data: RegisterFormData) => {
+    setIsAutoLoggingIn(true);
     try {
-      const { checkPassword: _checkPassword, ...registerData } = data;
-      const registerResponse = await dispatch(
-        registerClientThunk({ ...registerData, turnstileToken }),
-      );
+      const registerResponse = await dispatch(registerClientThunk({ ...data, turnstileToken }));
 
       if (registerResponse.meta.requestStatus === 'rejected') {
+        setIsAutoLoggingIn(false);
         setTurnstileKey((prev) => prev + 1);
         setTurnstileToken('');
         const payload = registerResponse.payload as
@@ -71,11 +70,19 @@ export default function RegisterClientForm() {
           toast.error('Помилка авторизації');
         }
       } else {
-        toast.success('Ви успішно зареєструвалися');
-        router.push('/auth/login');
+        const payload = registerResponse.payload as { token?: string } | null | undefined;
         reset();
+        if (payload?.token) {
+          toast.success('Вітаємо! Ви успішно зареєструвалися та увійшли в акаунт.');
+          router.push('/');
+        } else {
+          setIsAutoLoggingIn(false);
+          toast.success('Ви успішно зареєструвалися');
+          router.push('/auth/login');
+        }
       }
     } catch (error) {
+      setIsAutoLoggingIn(false);
       setTurnstileKey((prev) => prev + 1);
       setTurnstileToken('');
       console.error(error);
@@ -118,20 +125,6 @@ export default function RegisterClientForm() {
               {errors.firstName && <p className={errorClassName}>{errors.firstName.message}</p>}
             </div>
           </div>
-          <div>
-            <label className="mb-1.5 block text-base" htmlFor="surName">
-              По батькові
-            </label>
-            <input
-              className={inputStyle}
-              id="surName"
-              type="text"
-              placeholder="По батькові (необов'язково)"
-              autoComplete="additional-name"
-              {...register('surName')}
-            />
-            {errors.surName && <p className={errorClassName}>{errors.surName.message}</p>}
-          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-base" htmlFor="phone">
@@ -149,17 +142,7 @@ export default function RegisterClientForm() {
             </div>
             <div>
               <label className="mb-1.5 block text-base" htmlFor="email">
-                <div className="inline-flex w-full items-center justify-between">
-                  <div>
-                    Email <span className="text-red-500">*</span>
-                  </div>
-                  <span
-                    className="cursor-help text-gray-400 hover:text-gray-600"
-                    title="Ваш email буде логіном для входу"
-                  >
-                    <CircleHelp size={16} />
-                  </span>
-                </div>
+                Email <span className="text-red-500">*</span>
               </label>
               <input
                 className={inputStyle}
@@ -169,6 +152,7 @@ export default function RegisterClientForm() {
                 autoComplete="email"
                 {...register('email')}
               />
+              <p className="mt-1 text-xs text-gray-500">Використовуватиметься як логін для входу</p>
               {errors.email && <p className={errorClassName}>{errors.email.message}</p>}
             </div>
           </div>
@@ -185,21 +169,6 @@ export default function RegisterClientForm() {
             />
             <PasswordStrengthIndicator password={passwordValue} />
             {errors.password && <p className={errorClassName}>{errors.password.message}</p>}
-          </div>
-          <div>
-            <label className="mb-2 block text-base" htmlFor="checkPassword">
-              Повторіть пароль <span className="text-red-500">*</span>
-            </label>
-            <PasswordInput
-              id="checkPassword"
-              placeholder="Повторіть пароль"
-              autoComplete="new-password"
-              error={!!errors.checkPassword}
-              {...register('checkPassword')}
-            />
-            {errors.checkPassword && (
-              <p className={errorClassName}>{errors.checkPassword.message}</p>
-            )}
           </div>
         </div>
 

@@ -2,9 +2,8 @@
 
 import { Button } from '@/app/ui/buttons/button';
 import { PasswordInput } from '@/app/ui/forms/PasswordInput';
-import PasswordStrengthIndicator, {
-  getPasswordCriteria,
-} from '@/app/ui/forms/PasswordStrengthIndicator';
+import PasswordStrengthIndicator from '@/app/ui/forms/PasswordStrengthIndicator';
+import { basePasswordSchema } from '@/lib/validationSchema';
 import TextPlaceholder from '@/app/ui/TextPlaceholder';
 import { resetPasswordThunk } from '@/lib/appState/user/operation';
 import { useAppDispatch } from '@/lib/hooks';
@@ -37,10 +36,11 @@ const Page = ({ params }: PageProps) => {
       return;
     }
 
-    const criteria = getPasswordCriteria(pass);
-    const allValid = criteria.every((c) => c.isValid);
-    if (!allValid) {
-      toast.error('Пароль не відповідає вимогам безпеки');
+    const passwordValidation = basePasswordSchema.safeParse(pass);
+    if (!passwordValidation.success) {
+      toast.error(
+        passwordValidation.error.issues[0]?.message || 'Пароль не відповідає вимогам безпеки',
+      );
       return;
     }
 
@@ -69,7 +69,7 @@ const Page = ({ params }: PageProps) => {
 
   return isAllow ? (
     <form onSubmit={handleSubmit}>
-      <div className="mx-auto mt-20 grid max-w-md place-content-center gap-4 px-4">
+      <div className="mx-auto my-20 grid max-w-md place-content-center gap-4 px-4">
         <h1 className="mb-2 block text-center text-xl font-bold">Новий пароль</h1>
         <div>
           <label className="mb-2 block text-base" htmlFor="password">
@@ -79,7 +79,7 @@ const Page = ({ params }: PageProps) => {
             id="password"
             name="password"
             placeholder="Пароль"
-            maxLength={20}
+            maxLength={64}
             disabled={isLoading}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -95,7 +95,7 @@ const Page = ({ params }: PageProps) => {
             id="checkPassword"
             name="checkPassword"
             placeholder="Повторіть пароль"
-            maxLength={20}
+            maxLength={64}
             disabled={isLoading}
             required
           />
@@ -117,7 +117,7 @@ const Page = ({ params }: PageProps) => {
       </div>
     </form>
   ) : (
-    <div className="mx-auto flex w-fit flex-col gap-4 pt-20">
+    <div className="mx-auto flex w-fit flex-col gap-4 py-20">
       <TextPlaceholder
         text="Це посилання не валідне або термін операції скидування вже закінчився"
         title="Неможливо змінити пароль по цьому посиланню"

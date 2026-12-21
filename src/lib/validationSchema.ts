@@ -16,11 +16,8 @@ const normalizePhone = (value: string): string => {
 
 export const basePasswordSchema = z
   .string()
-  .min(8, 'Пароль повинен містити від 8 до 20 символів')
-  .max(20, 'Пароль повинен містити від 8 до 20 символів')
-  .regex(/[A-Z]/, 'Пароль повинен містити хоча б одну велику літеру (A-Z)')
-  .regex(/[a-z]/, 'Пароль повинен містити хоча б одну малу літеру (a-z)')
-  .regex(/[0-9\W_]/, 'Пароль повинен містити хоча б одну цифру або спецсимвол');
+  .min(8, 'Пароль повинен містити мінімум 8 символів')
+  .max(64, 'Пароль не повинен перевищувати 64 символи');
 const baseEmailSchema = z.string().trim().email('Некоректний формат email');
 const basePhoneSchema = z
   .string()
@@ -84,20 +81,13 @@ export const registerPartnerSchema = z.object({
   about: z.string().default('').optional(),
 });
 
-export const registerClientSchema = z
-  .object({
-    lastName: baseNameSchema.regex(nameRegex, 'Прізвище може містити тільки літери'),
-    firstName: baseNameSchema.regex(nameRegex, 'Ім’я може містити тільки літери'),
-    surName: optionalSurNameSchema,
-    phone: basePhoneSchema,
-    email: baseEmailSchema,
-    password: basePasswordSchema,
-    checkPassword: z.string(),
-  })
-  .refine((data) => data.password === data.checkPassword, {
-    message: 'Паролі повинні збігатися',
-    path: ['checkPassword'],
-  });
+export const registerClientSchema = z.object({
+  lastName: baseNameSchema.regex(nameRegex, 'Прізвище може містити тільки літери'),
+  firstName: baseNameSchema.regex(nameRegex, 'Ім’я може містити тільки літери'),
+  phone: basePhoneSchema,
+  email: baseEmailSchema,
+  password: basePasswordSchema,
+});
 
 const baseDeliverySchema = z.object({
   city: z.string().min(1, 'Оберіть населений пункт'),

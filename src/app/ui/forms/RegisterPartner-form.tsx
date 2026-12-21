@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useAppDispatch, useAppSelector } from '@/lib/hooks';
 import { useEffect, useState } from 'react';
-import { redirect, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { registerThunk } from '@/lib/appState/user/operation';
 import { toast } from 'react-toastify';
+import { CheckCircle2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerPartnerSchema } from '@/lib/validationSchema';
@@ -22,6 +23,7 @@ export default function RegisterPartnerForm() {
   const router = useRouter();
   const [turnstileToken, setTurnstileToken] = useState<string>('');
   const [turnstileKey, setTurnstileKey] = useState<number>(0);
+  const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
 
   const {
     register,
@@ -34,9 +36,9 @@ export default function RegisterPartnerForm() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      redirect('/');
+      router.replace('/');
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, router]);
 
   const onSubmit = async (data: RegisterFormData) => {
     try {
@@ -57,21 +59,7 @@ export default function RegisterPartnerForm() {
           toast.error('Помилка авторизації');
         }
       } else {
-        toast.info(
-          'Ми постараємося обробити інформацію як найскоріше, якщо уточнень для вашого акаунту буде не потрібно, всі реквізити для входу будуть надіслані на пошту',
-          {
-            autoClose: 15000,
-          },
-        );
-        toast.info(
-          <Link href={'/'}>
-            Ознайомлення з продукцією INGCO можна розпочати в роздрібному каталозі
-          </Link>,
-          {
-            autoClose: 15000,
-          },
-        );
-        router.push('/');
+        setIsSubmitted(true);
         reset();
       }
     } catch (error) {
@@ -81,6 +69,31 @@ export default function RegisterPartnerForm() {
       toast.error('Щось пішло не так, спробуйте ще раз.');
     }
   };
+
+  if (isSubmitted) {
+    return (
+      <div className="mt-4 rounded-2xl border border-green-200 bg-green-50 p-6 text-center">
+        <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-green-600" />
+        <h2 className="mb-2 text-lg font-semibold text-green-800">Заявку прийнято!</h2>
+        <p className="text-sm text-green-700">
+          Менеджер перевірить ваші реєстраційні дані (ЄДРПОУ / ІПН) та активує партнерський акаунт
+          протягом 1 робочого дня.
+        </p>
+        <p className="mt-2 text-sm text-green-700">
+          Після підтвердження реквізити для входу будуть надіслані на вказану електронну пошту.
+        </p>
+        <p className="mt-4 text-xs text-gray-500">
+          Не забудьте перевірити папку «Спам», якщо лист не з&apos;явився у «Вхідних».
+        </p>
+        <Link
+          href="/"
+          className="bg-orange-light mt-6 inline-flex w-full items-center justify-center rounded-lg px-4 py-3 text-lg font-medium text-white transition-colors hover:bg-orange-400"
+        >
+          Перейти до каталогу
+        </Link>
+      </div>
+    );
+  }
 
   const errorClassName = 'p-1 text-red-500 text-sm';
 
@@ -203,7 +216,7 @@ export default function RegisterPartnerForm() {
           type="submit"
           disabled={isSubmitting}
         >
-          {isSubmitting ? <Loader className="mx-auto" size={32} /> : 'Зареєструватися'}
+          {isSubmitting ? <Loader className="mx-auto" size={32} /> : 'Подати заявку партнера'}
         </Button>
         <p className="mt-8 text-center">
           Вже зареєстровані та верифіковані?{' '}
