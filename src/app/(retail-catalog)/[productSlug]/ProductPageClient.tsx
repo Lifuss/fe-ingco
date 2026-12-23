@@ -202,9 +202,10 @@ export default function ProductPageClient({
     ? Math.round(product.priceRetailRecommendation - (product.rrcSale ?? 0))
     : 0;
 
-  const cartItems = isAuth ? serverCart : localStorageCart;
   const cartItem = isClient
-    ? cartItems.find((item) => item.productId?.id === product.id || item.id === product.id)
+    ? isAuth
+      ? serverCart.find((item) => item.productId?.id === product.id)
+      : localStorageCart.find((item) => item.productId?.id === product.id || item.id === product.id)
     : undefined;
   const isInCart = Boolean(cartItem) || justAddedToCart;
 
