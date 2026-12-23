@@ -4,6 +4,15 @@ import React from 'react';
 import { Star } from 'lucide-react';
 import { ReviewStats } from '@/lib/types';
 
+/** Returns Ukrainian nominative plural form for review count (1 відгук, 2 відгуки, 5/11 відгуків). */
+export function getReviewWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'відгук';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'відгуки';
+  return 'відгуків';
+}
+
 interface RatingOverviewProps {
   stats: ReviewStats;
   selectedRating: number | undefined;
@@ -38,7 +47,7 @@ export const RatingOverview: React.FC<RatingOverviewProps> = ({
             ))}
           </div>
           <span className="font-sans text-xs text-neutral-500">
-            Загальний рейтинг ({stats.totalCount} відгуків)
+            Загальний рейтинг ({stats.totalCount} {getReviewWord(stats.totalCount)})
           </span>
         </div>
 
