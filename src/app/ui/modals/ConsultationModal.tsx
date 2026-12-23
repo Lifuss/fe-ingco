@@ -14,6 +14,7 @@ type ConsultationModalProps = {
   closeModal: () => void;
   productName: string;
   productArticle?: string;
+  defaultMessage?: string;
 };
 
 const modifiedModalStyles = {
@@ -38,6 +39,7 @@ export default function ConsultationModal({
   closeModal,
   productName,
   productArticle,
+  defaultMessage,
 }: ConsultationModalProps) {
   const dispatch = useAppDispatch();
   const [name, setName] = useState('');
@@ -54,7 +56,7 @@ export default function ConsultationModal({
     setTurnstileToken('');
     setTurnstileKey((prev) => prev + 1);
     const articleText = productArticle ? ` (Артикул: ${productArticle})` : '';
-    setMessage(`Цікавить консультація щодо товару: ${productName}${articleText}`);
+    setMessage(defaultMessage || `Цікавить консультація щодо товару: ${productName}${articleText}`);
     setIsSubmitted(false);
   };
 

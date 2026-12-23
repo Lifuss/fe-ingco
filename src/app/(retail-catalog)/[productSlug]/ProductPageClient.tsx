@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 
 import Image from 'next/image';
-import JsBarcode from 'jsbarcode';
 import Modal from 'react-modal';
 import { toast } from 'react-toastify';
 import Link from 'next/link';
@@ -14,35 +13,42 @@ import {
   Truck,
   ShieldCheck,
   RotateCcw,
-  Receipt,
+  CreditCard,
   Play,
   Info,
   Plus,
   Minus,
   Pencil,
   Phone,
+  Copy,
+  Check,
+  Star,
+  Send,
+  MessageCircle,
+  Bell,
+  CheckCircle2,
 } from 'lucide-react';
 import { getSpecIcon, shouldShowBatteryWarning } from '@/lib/productUtils';
 import { isProductOnSale, normalizeProduct, getYoutubeEmbedUrl } from '@/lib/utils';
-import { CONTACTS } from '@/lib/constants';
+import { CONTACTS, SOCIAL_LINKS } from '@/lib/constants';
 
 import { useGetCategoriesQuery } from '@/lib/appState/api/categoriesApi';
 import { useGetProductBySlugQuery, useGetProductsQuery } from '@/lib/appState/api/productsApi';
 import { useAppDispatch, useAppSelector, useIsB2B } from '@/lib/hooks';
 import { selectUSDRate } from '@/lib/appState/main/selectors';
 
-import { useAddToCartMutation } from '@/lib/appState/api/cartApi';
+import { useAddToCartMutation, useGetCartQuery } from '@/lib/appState/api/cartApi';
 import { useAddFavoriteMutation, useDeleteFavoriteMutation } from '@/lib/appState/api/favoritesApi';
 import { addProductToLocalStorageCart } from '@/lib/appState/user/slice';
 import Breadcrumbs from '~/ui/Breadcrumbs';
-import { ProductReviewsSection } from '~/ui/product/ProductReviewsSection';
+import { ProductReviewsSection, getReviewWord } from '~/ui/product/ProductReviewsSection';
 import CatalogSidebar from '~/ui/catalog/CatalogSidebar';
 import ConsultationModal from '~/ui/modals/ConsultationModal';
 import ProductSkeleton from '~/ui/skeletons/ProductSkeleton';
 import ProductCard from '@/app/ui/product/ProductCard';
 import ProductImageMagnifier from '~/ui/product/ProductImageMagnifier';
 import ProductLightboxModal from '~/ui/product/ProductLightboxModal';
-import { Product } from '@/lib/types';
+import { Product, ReviewStats } from '@/lib/types';
 
 type ProductPageClientProps = {
   initialProduct: Product;
@@ -81,6 +87,8 @@ export default function ProductPageClient({
 
   const { data: categories = [] } = useGetCategoriesQuery('');
   const isAuth = useAppSelector((state) => state.persistedAuthReducer.isAuthenticated);
+  const localStorageCart = useAppSelector((state) => state.persistedAuthReducer.localStorageCart);
+  const { data: serverCart = [] } = useGetCartQuery({ isRetail: !isB2b }, { skip: !isAuth });
   const favoritesState = useAppSelector(
     (state) => state.persistedAuthReducer.user?.favorites || [],
   );
@@ -106,35 +114,33 @@ export default function ProductPageClient({
   const [quantity, setQuantity] = useState<number | ''>(1);
   const [activeSection, setActiveSection] = useState('about-product');
   const [isConsultModalOpen, setIsConsultModalOpen] = useState(false);
+  const [consultDefaultMessage, setConsultDefaultMessage] = useState<string | undefined>(undefined);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [copiedArticle, setCopiedArticle] = useState(false);
+  const [justAddedToCart, setJustAddedToCart] = useState(false);
+  const [reviewStats, setReviewStats] = useState<ReviewStats | null>(null);
 
   const [addToCart] = useAddToCartMutation();
   const [addFavorite] = useAddFavoriteMutation();
   const [deleteFavorite] = useDeleteFavoriteMutation();
 
-  const barcodeRef = useRef<SVGSVGElement | null>(null);
-
-  useEffect(() => {
-    if (product?.barcode && barcodeRef.current) {
-      try {
-        JsBarcode(barcodeRef.current, product.barcode, {
-          format: 'CODE128',
-          width: 1.8,
-          height: 32,
-          margin: 0,
-          fontSize: 10,
-        });
-      } catch (err) {
-        console.error('Barcode generation error:', err);
-      }
-    }
-  }, [product]);
+  // Filter out the current product from recommendations
+  const baseRelated =
+    (isB2b && b2bRelatedData?.products ? b2bRelatedData.products : null) ?? initialRelatedProducts;
+  const relatedProducts =
+    product && baseRelated && baseRelated.length > 0
+      ? baseRelated.filter((p) => p.id !== product.id).slice(0, 4)
+      : [];
+  const hasRelatedProducts = relatedProducts.length > 0;
 
   // ScrollSpy using IntersectionObserver
   useEffect(() => {
     if (!product) return;
-    const sections = ['about-product', 'specifications', 'description', 'reviews', 'cross-sell'];
+    const sections = ['about-product', 'specifications', 'description', 'reviews'];
+    if (hasRelatedProducts) {
+      sections.push('cross-sell');
+    }
 
     const observerCallback = (entries: IntersectionObserverEntry[]) => {
       entries.forEach((entry) => {
@@ -157,7 +163,7 @@ export default function ProductPageClient({
     return () => {
       observer.disconnect();
     };
-  }, [product]);
+  }, [product, hasRelatedProducts]);
 
   if (!product || !product.id) {
     return (
@@ -172,6 +178,55 @@ export default function ProductPageClient({
 
   const wholesalePriceUah = Math.ceil((product.price || 0) * usdRate);
   const isOnSale = isProductOnSale(product);
+  const stockCount = product.countInStock ?? 0;
+  const inStock = stockCount > 0;
+  const isLowStock = inStock && stockCount <= 5;
+
+  const hasValidPrice = isB2b
+    ? wholesalePriceUah > 0 && (product.price || 0) > 0
+    : (isOnSale && product.rrcSale ? product.rrcSale : product.priceRetailRecommendation || 0) > 0;
+
+  const hasRetailSavings =
+    !isB2b &&
+    isOnSale &&
+    Boolean(product.rrcSale && product.rrcSale > 0) &&
+    product.priceRetailRecommendation > (product.rrcSale ?? 0);
+  const discountPercent = hasRetailSavings
+    ? Math.round(
+        ((product.priceRetailRecommendation - (product.rrcSale ?? 0)) /
+          product.priceRetailRecommendation) *
+          100,
+      )
+    : 0;
+  const savingsAmount = hasRetailSavings
+    ? Math.round(product.priceRetailRecommendation - (product.rrcSale ?? 0))
+    : 0;
+
+  const cartItems = isAuth ? serverCart : localStorageCart;
+  const cartItem = isClient
+    ? cartItems.find((item) => item.productId?.id === product.id || item.id === product.id)
+    : undefined;
+  const isInCart = Boolean(cartItem) || justAddedToCart;
+
+  const totalReviews = reviewStats?.totalCount ?? product.reviewCount ?? 0;
+  const avgRating = reviewStats?.averageRating ?? product.averageRating ?? 0;
+
+  const openConsultationModal = (customMessage?: string) => {
+    setConsultDefaultMessage(customMessage);
+    setIsConsultModalOpen(true);
+  };
+
+  const handleCopyArticle = async () => {
+    if (!product.article) return;
+    try {
+      await navigator.clipboard.writeText(product.article);
+      setCopiedArticle(true);
+      toast.success('Артикул скопійовано');
+      setTimeout(() => setCopiedArticle(false), 2000);
+    } catch {
+      toast.error('Не вдалося скопіювати артикул');
+    }
+  };
 
   // Favorite toggle
   const isFavorite = favoritesIdList.includes(product.id);
@@ -193,9 +248,18 @@ export default function ProductPageClient({
     }
   };
 
-  // Add to cart with custom quantity
+  // Add to cart with custom quantity clamped to available stock
   const handleAddToCart = async () => {
-    const qty = typeof quantity === 'number' ? quantity : 1;
+    if (!inStock) return;
+    const requestedQty = typeof quantity === 'number' ? quantity : 1;
+    const existingQty = cartItem?.quantity ?? 0;
+    const maxAddable = Math.max(0, stockCount - existingQty);
+    if (maxAddable <= 0) {
+      toast.info(`У кошику вже максимальна доступна кількість (${stockCount} шт.)`);
+      return;
+    }
+    const qty = Math.min(requestedQty, maxAddable);
+
     if (isAuth) {
       try {
         await addToCart({
@@ -203,25 +267,32 @@ export default function ProductPageClient({
           quantity: qty,
           isRetail: !isB2b,
         }).unwrap();
+        setJustAddedToCart(true);
         toast.success(`Товар додано до кошика (${qty} шт.)`);
       } catch {
         toast.error('Не вдалося додати товар до кошика');
       }
     } else {
-      const { price: _price, priceBulk: _priceBulk, ...normalizeProduct } = product;
+      const { price: _price, priceBulk: _priceBulk, ...normalizedProd } = product;
       dispatch(
         addProductToLocalStorageCart({
-          productId: normalizeProduct,
+          productId: normalizedProd,
           quantity: qty,
           id: product.id,
         }),
       );
+      setJustAddedToCart(true);
       toast.success(`Товар додано до кошика (${qty} шт.)`);
     }
   };
 
-  // Qty helpers
-  const incrementQty = () => setQuantity((prev) => (typeof prev === 'number' ? prev + 1 : 1));
+  // Qty helpers clamped to stockCount
+  const incrementQty = () =>
+    setQuantity((prev) => {
+      const current = typeof prev === 'number' ? prev : 1;
+      if (!inStock) return 1;
+      return current < stockCount ? current + 1 : stockCount;
+    });
   const decrementQty = () =>
     setQuantity((prev) => (typeof prev === 'number' && prev > 1 ? prev - 1 : 1));
   const handleQtyInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -230,12 +301,15 @@ export default function ProductPageClient({
       setQuantity('');
     } else {
       const num = Number(val);
-      setQuantity(num < 1 ? 1 : num);
+      const clamped = inStock ? Math.min(num, stockCount) : 1;
+      setQuantity(clamped < 1 ? 1 : clamped);
     }
   };
   const handleQtyBlur = () => {
     if (quantity === '') {
       setQuantity(1);
+    } else if (inStock && quantity > stockCount) {
+      setQuantity(stockCount);
     }
   };
 
@@ -323,13 +397,13 @@ export default function ProductPageClient({
     }
   };
 
-  // Filter out the current product from recommendations
-  const baseRelated =
-    (isB2b && b2bRelatedData?.products ? b2bRelatedData.products : null) ?? initialRelatedProducts;
-  const relatedProducts =
-    baseRelated && baseRelated.length > 0
-      ? baseRelated.filter((p) => p.id !== product.id).slice(0, 4)
-      : [];
+  const scrollSpyTabs = [
+    { id: 'about-product', label: 'Про товар' },
+    { id: 'specifications', label: 'Характеристики' },
+    { id: 'description', label: 'Опис' },
+    { id: 'reviews', label: 'Відгуки покупців' },
+    ...(hasRelatedProducts ? [{ id: 'cross-sell', label: 'Схожі товари' }] : []),
+  ];
 
   return (
     <>
@@ -342,13 +416,7 @@ export default function ProductPageClient({
         {/* ScrollSpy Tabs navigation */}
         <div className="sticky top-0 z-40 w-full border-b border-neutral-200 bg-white shadow-sm">
           <div className="scrollbar-none mx-auto flex max-w-[1680px] gap-6 overflow-x-auto px-4 py-3.5 md:gap-10 md:px-8 xl:px-[60px]">
-            {[
-              { id: 'about-product', label: 'Про товар' },
-              { id: 'specifications', label: 'Характеристики' },
-              { id: 'description', label: 'Опис' },
-              { id: 'reviews', label: 'Відгуки та питання' },
-              { id: 'cross-sell', label: 'Купують разом' },
-            ].map((tab) => (
+            {scrollSpyTabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => scrollToSection(tab.id)}
@@ -379,10 +447,49 @@ export default function ProductPageClient({
                   <h1 className="font-display text-xl leading-tight font-bold text-neutral-900 md:text-2xl lg:text-3xl">
                     {product.name}
                   </h1>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-neutral-200 px-2 py-0.5 font-mono text-[11px] text-neutral-700">
-                      Артикул: {product.article}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="inline-flex items-center gap-1 rounded bg-neutral-200 px-2 py-0.5 font-mono text-[11px] text-neutral-700">
+                      <span>Артикул: {product.article}</span>
+                      {product.article && (
+                        <button
+                          type="button"
+                          onClick={handleCopyArticle}
+                          aria-label="Скопіювати артикул"
+                          title="Скопіювати артикул"
+                          className="ml-0.5 inline-flex cursor-pointer items-center rounded p-0.5 text-neutral-500 transition-colors hover:bg-neutral-300/70 hover:text-neutral-900"
+                        >
+                          {copiedArticle ? (
+                            <Check size={12} className="text-green-600" />
+                          ) : (
+                            <Copy size={12} />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    {totalReviews > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => scrollToSection('reviews')}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-neutral-700 transition-colors hover:bg-amber-50 hover:text-amber-700"
+                      >
+                        <Star size={14} className="fill-amber-400 text-amber-400" />
+                        <span>{avgRating.toFixed(1)}</span>
+                        <span className="font-normal text-neutral-500">
+                          ({totalReviews} {getReviewWord(totalReviews)})
+                        </span>
+                      </button>
+                    ) : (
+                      reviewStats !== null && (
+                        <button
+                          type="button"
+                          onClick={() => scrollToSection('reviews')}
+                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-neutral-500 transition-colors hover:text-neutral-800"
+                        >
+                          <Star size={13} className="text-neutral-300" />
+                          <span>Немає відгуків · Залишити відгук</span>
+                        </button>
+                      )
+                    )}
                     {isAdmin && (
                       <Link
                         href={`/dashboard/product/edit/${product.id}`}
@@ -516,14 +623,54 @@ export default function ProductPageClient({
                 <div className="flex flex-col gap-5 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm lg:sticky lg:top-[128px]">
                   {/* Stock Availability */}
                   <div className="flex items-center gap-2 border-b border-neutral-100 pb-3">
-                    <span className="flex h-2.5 w-2.5 items-center justify-center rounded-full bg-green-500">
-                      <span className="h-1 w-1 rounded-full bg-white"></span>
-                    </span>
-                    <span className="text-xs font-semibold text-green-600 md:text-sm">
-                      В наявності (
-                      {product.countInStock > 50 ? '>50 шт.' : `${product.countInStock} шт.`})
-                    </span>
+                    {!inStock ? (
+                      <>
+                        <span className="flex h-2.5 w-2.5 items-center justify-center rounded-full bg-red-500">
+                          <span className="h-1 w-1 rounded-full bg-white"></span>
+                        </span>
+                        <span className="text-xs font-semibold text-red-600 md:text-sm">
+                          Немає в наявності
+                        </span>
+                      </>
+                    ) : isLowStock ? (
+                      <>
+                        <span className="flex h-2.5 w-2.5 items-center justify-center rounded-full bg-amber-500">
+                          <span className="h-1 w-1 rounded-full bg-white"></span>
+                        </span>
+                        <span className="text-xs font-semibold text-amber-600 md:text-sm">
+                          Залишилось {stockCount} шт.
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="flex h-2.5 w-2.5 items-center justify-center rounded-full bg-green-500">
+                          <span className="h-1 w-1 rounded-full bg-white"></span>
+                        </span>
+                        <span className="text-xs font-semibold text-green-600 md:text-sm">
+                          В наявності ({stockCount > 50 ? '>50 шт.' : `${stockCount} шт.`})
+                        </span>
+                      </>
+                    )}
                   </div>
+
+                  {/* P20S Solo Battery Warning in Buy Box */}
+                  {shouldShowBatteryWarning(product) && (
+                    <button
+                      type="button"
+                      onClick={() => scrollToSection('specifications')}
+                      className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-left transition-colors hover:bg-amber-100/70"
+                    >
+                      <Info size={16} className="mt-0.5 shrink-0 text-amber-600" />
+                      <div className="flex flex-col">
+                        <span className="text-xs font-bold text-amber-900">
+                          Без АКБ та ЗП (P20S)
+                        </span>
+                        <span className="text-[11px] text-amber-700">
+                          Постачається без акумулятора та зарядного пристрою · Детальніше ↓
+                        </span>
+                      </div>
+                    </button>
+                  )}
 
                   {/* Price and Counter Row */}
                   <div className="flex flex-wrap items-center justify-between gap-4 py-2">
@@ -611,7 +758,7 @@ export default function ProductPageClient({
                           <span className="text-xs font-semibold text-neutral-400 uppercase">
                             Ціна
                           </span>
-                          <div className="flex items-baseline gap-2">
+                          <div className="flex flex-wrap items-baseline gap-2">
                             {isOnSale && product.rrcSale && product.rrcSale > 0 ? (
                               <>
                                 <span className="font-display text-primary text-2xl font-bold">
@@ -639,16 +786,18 @@ export default function ProductPageClient({
                               </span>
                             )}
                           </div>
+                          {hasRetailSavings && discountPercent > 0 && savingsAmount > 0 && (
+                            <span className="mt-1 inline-flex w-fit items-center rounded-md bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600 ring-1 ring-red-200/70">
+                              -{discountPercent}% · Економія {savingsAmount.toLocaleString('uk-UA')}{' '}
+                              ₴
+                            </span>
+                          )}
                         </>
                       )}
                     </div>
 
                     {/* Quantity counter */}
-                    {(isB2b
-                      ? wholesalePriceUah > 0 && (product.price || 0) > 0
-                      : (isOnSale && product.rrcSale
-                          ? product.rrcSale
-                          : product.priceRetailRecommendation || 0) > 0) && (
+                    {hasValidPrice && inStock && (
                       <div className="flex flex-col items-end gap-1">
                         <span className="mr-1 text-xs font-semibold text-neutral-400 uppercase">
                           Кількість
@@ -656,8 +805,9 @@ export default function ProductPageClient({
                         <div className="flex h-10 w-[120px] items-center overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50 shadow-inner">
                           <button
                             onClick={decrementQty}
+                            disabled={typeof quantity === 'number' && quantity <= 1}
                             aria-label="Зменшити кількість товару"
-                            className="flex h-full w-10 cursor-pointer items-center justify-center text-neutral-500 transition-colors hover:bg-neutral-200"
+                            className="flex h-full w-10 cursor-pointer items-center justify-center text-neutral-500 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
                             type="button"
                           >
                             <Minus size={14} />
@@ -674,8 +824,9 @@ export default function ProductPageClient({
                           />
                           <button
                             onClick={incrementQty}
+                            disabled={typeof quantity === 'number' && quantity >= stockCount}
                             aria-label="Збільшити кількість товару"
-                            className="flex h-full w-10 cursor-pointer items-center justify-center text-neutral-500 transition-colors hover:bg-neutral-200"
+                            className="flex h-full w-10 cursor-pointer items-center justify-center text-neutral-500 transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
                             type="button"
                           >
                             <Plus size={14} />
@@ -685,28 +836,59 @@ export default function ProductPageClient({
                     )}
                   </div>
 
-                  {/* Add to Cart CTA */}
-                  {(
-                    isB2b
-                      ? wholesalePriceUah > 0 && (product.price || 0) > 0
-                      : (isOnSale && product.rrcSale
-                          ? product.rrcSale
-                          : product.priceRetailRecommendation || 0) > 0
-                  ) ? (
+                  {/* Primary CTA */}
+                  {!inStock ? (
+                    <button
+                      onClick={() =>
+                        openConsultationModal(
+                          `Цікавить поява або підбір аналога для товару: ${product.name} (Артикул: ${product.article}).`,
+                        )
+                      }
+                      className="font-display flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-neutral-100 px-5 py-3.5 text-sm font-bold text-neutral-800 transition-all select-none hover:border-neutral-400 hover:bg-neutral-200/70 md:text-base"
+                    >
+                      <Bell size={18} />
+                      <span>Повідомити про появу / Підібрати аналог</span>
+                    </button>
+                  ) : !hasValidPrice ? (
+                    <button
+                      onClick={() =>
+                        openConsultationModal(
+                          `Уточнити ціну на товар: ${product.name} (Артикул: ${product.article}).`,
+                        )
+                      }
+                      className="font-display flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-amber-500 bg-amber-500 px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none hover:bg-amber-600 active:bg-amber-700"
+                    >
+                      <Phone size={20} />
+                      <span>Уточнити ціну</span>
+                    </button>
+                  ) : isInCart ? (
+                    <div className="flex flex-col gap-2">
+                      <Link
+                        href="/cart"
+                        className="font-display flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-base font-bold text-white shadow-lg shadow-emerald-600/15 transition-all select-none hover:bg-emerald-700"
+                      >
+                        <CheckCircle2 size={20} />
+                        <span>
+                          У кошику{cartItem?.quantity ? ` (${cartItem.quantity} шт.)` : ''} ·
+                          Оформити
+                        </span>
+                      </Link>
+                      <button
+                        onClick={handleAddToCart}
+                        type="button"
+                        className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100"
+                      >
+                        <ShoppingCart size={14} />
+                        <span>Додати ще</span>
+                      </button>
+                    </div>
+                  ) : (
                     <button
                       onClick={handleAddToCart}
                       className="bg-primary-500 hover:bg-primary-600 active:bg-primary-700 font-display shadow-primary-500/10 hover:shadow-primary-500/20 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none"
                     >
                       <ShoppingCart size={20} fill="currentColor" />
                       <span>Додати до кошика</span>
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => setIsConsultModalOpen(true)}
-                      className="font-display flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-amber-500 bg-amber-500 px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none hover:bg-amber-600 active:bg-amber-700"
-                    >
-                      <Phone size={20} />
-                      <span>Уточнити ціну</span>
                     </button>
                   )}
 
@@ -729,10 +911,26 @@ export default function ProductPageClient({
                       <Truck className="text-brand-cyan mt-0.5 shrink-0 stroke-[2.2]" size={18} />
                       <div className="flex flex-col">
                         <span className="text-xs font-bold text-neutral-800 md:text-sm">
-                          Відправка сьогодні
+                          Доставка Новою Поштою
                         </span>
                         <span className="text-[11px] text-neutral-500">
-                          При замовленні до {CONTACTS.SHIPPING_CUTOFF_TIME}
+                          Відділення, поштомат, кур&apos;єр · За тарифами перевізника. Відправка
+                          сьогодні до {CONTACTS.SHIPPING_CUTOFF_TIME}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <CreditCard
+                        className="text-brand-cyan mt-0.5 shrink-0 stroke-[2.2]"
+                        size={18}
+                      />
+                      <div className="flex flex-col">
+                        <span className="text-xs font-bold text-neutral-800 md:text-sm">
+                          Зручна оплата
+                        </span>
+                        <span className="text-[11px] text-neutral-500">
+                          Післяплата при отриманні, картка онлайн, безготівка з ПДВ
                         </span>
                       </div>
                     </div>
@@ -768,27 +966,52 @@ export default function ProductPageClient({
                         </span>
                       </div>
                     </div>
+                  </div>
 
-                    <div className="flex items-start gap-3">
-                      <Receipt className="text-brand-cyan mt-0.5 shrink-0 stroke-[2.2]" size={18} />
-                      <div className="flex flex-col">
-                        <span className="text-xs font-bold text-neutral-800 md:text-sm">
-                          Безготівковий розрахунок
-                        </span>
-                        <span className="text-[11px] text-neutral-500">
-                          З ПДВ для юридичних осіб
-                        </span>
+                  {/* Consultation trigger & direct channels */}
+                  <div className="flex flex-col gap-2.5 border-t border-neutral-100 pt-3">
+                    <button
+                      onClick={() => openConsultationModal()}
+                      className="flex w-full cursor-pointer items-center justify-center rounded-xl border border-neutral-300 bg-white px-4 py-2.5 font-sans text-sm font-semibold text-neutral-700 transition-all hover:border-neutral-500"
+                    >
+                      Отримати консультацію
+                    </button>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <a
+                        href={CONTACTS.PHONES[0].href}
+                        className="inline-flex items-center gap-1.5 font-semibold text-neutral-700 transition-colors hover:text-neutral-900"
+                      >
+                        <Phone size={13} className="text-primary-500" />
+                        <span>{CONTACTS.PHONES[0].label}</span>
+                      </a>
+
+                      <div className="flex items-center gap-2">
+                        {SOCIAL_LINKS.TELEGRAM && (
+                          <a
+                            href={SOCIAL_LINKS.TELEGRAM}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 font-semibold text-sky-700 transition-colors hover:bg-sky-100"
+                          >
+                            <Send size={12} />
+                            <span>Telegram</span>
+                          </a>
+                        )}
+                        {SOCIAL_LINKS.VIBER && (
+                          <a
+                            href={SOCIAL_LINKS.VIBER}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 font-semibold text-purple-700 transition-colors hover:bg-purple-100"
+                          >
+                            <MessageCircle size={12} />
+                            <span>Viber</span>
+                          </a>
+                        )}
                       </div>
                     </div>
                   </div>
-
-                  {/* Consultation trigger */}
-                  <button
-                    onClick={() => setIsConsultModalOpen(true)}
-                    className="mt-1 flex w-full cursor-pointer items-center justify-center rounded-xl border border-neutral-300 bg-white px-4 py-2.5 font-sans text-sm font-semibold text-neutral-700 transition-all hover:border-neutral-500"
-                  >
-                    Отримати консультацію
-                  </button>
                 </div>
               </div>
             </section>
@@ -845,7 +1068,7 @@ export default function ProductPageClient({
                             </ul>
                           ) : (
                             <span className="text-right font-sans font-semibold text-neutral-900">
-                              {char.value === '-' ? '+' : char.value}
+                              {char.value}
                             </span>
                           )}
                         </div>
@@ -905,46 +1128,15 @@ export default function ProductPageClient({
             </section>
 
             {/* Section 4: Reviews Section */}
-            <ProductReviewsSection product={product} />
+            <ProductReviewsSection product={product} onStatsLoaded={setReviewStats} />
 
-            {/* Section 5: Cross-sell Recommendations */}
-            <section id="cross-sell" className="scroll-mt-24 pb-12">
-              <h2 className="font-display mb-6 border-b border-neutral-200 pb-2 text-xl font-bold text-neutral-900 md:text-2xl">
-                Купують разом
-              </h2>
+            {/* Section 5: Related Products */}
+            {hasRelatedProducts && (
+              <section id="cross-sell" className="scroll-mt-24 pb-12">
+                <h2 className="font-display mb-6 border-b border-neutral-200 pb-2 text-xl font-bold text-neutral-900 md:text-2xl">
+                  Схожі товари
+                </h2>
 
-              {relatedProducts.length === 0 ? (
-                /* 4 skeletons horizontal block */
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                  {[1, 2, 3, 4].map((idx) => (
-                    <div
-                      key={idx}
-                      className="flex flex-col justify-between rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm"
-                    >
-                      <div className="flex flex-col gap-3">
-                        {/* Image placeholder */}
-                        <div className="flex aspect-square w-full animate-pulse items-center justify-center rounded-xl bg-neutral-100">
-                          <div className="h-8 w-8 animate-spin rounded-full border-2 border-neutral-200/60 border-t-neutral-400"></div>
-                        </div>
-
-                        {/* Title block */}
-                        <div className="flex flex-col gap-1.5 py-1">
-                          <div className="h-3.5 w-11/12 animate-pulse rounded-md bg-neutral-200"></div>
-                          <div className="h-3.5 w-3/4 animate-pulse rounded-md bg-neutral-200"></div>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 flex flex-col gap-3 border-t border-neutral-100 pt-3">
-                        {/* Price block */}
-                        <div className="h-4 w-1/2 animate-pulse rounded-md bg-neutral-200"></div>
-
-                        {/* Button CTA */}
-                        <div className="h-9 w-full animate-pulse rounded-lg bg-neutral-200/80"></div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
                 <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 md:grid-cols-4">
                   {relatedProducts.map((item) => (
                     <ProductCard
@@ -956,8 +1148,8 @@ export default function ProductPageClient({
                     />
                   ))}
                 </ul>
-              )}
-            </section>
+              </section>
+            )}
           </div>
         </div>
       </main>
@@ -965,9 +1157,13 @@ export default function ProductPageClient({
       {/* Consultation Request Modal */}
       <ConsultationModal
         isOpen={isConsultModalOpen}
-        closeModal={() => setIsConsultModalOpen(false)}
+        closeModal={() => {
+          setIsConsultModalOpen(false);
+          setConsultDefaultMessage(undefined);
+        }}
         productName={product.name}
         productArticle={product.article}
+        defaultMessage={consultDefaultMessage}
       />
 
       {/* Video Modal Overlay */}

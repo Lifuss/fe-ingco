@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { MessageSquare, X } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/lib/appState/store';
@@ -11,11 +11,32 @@ import { ReviewModal } from '../modals/ReviewModal';
 import { RatingOverview } from './reviews/RatingOverview';
 import { ReviewCard } from './reviews/ReviewCard';
 
-interface ProductReviewsSectionProps {
-  product: Product;
+/** Returns Ukrainian nominative plural form for review count (1 відгук, 2 відгуки, 5/11 відгуків). */
+export function getReviewWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'відгук';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'відгуки';
+  return 'відгуків';
 }
 
-export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({ product }) => {
+/** Returns Ukrainian genitive plural form for "На основі N ..." (1/21 відгуку, 2+/11 відгуків). */
+function getReviewWordGenitive(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'відгуку';
+  return 'відгуків';
+}
+
+interface ProductReviewsSectionProps {
+  product: Product;
+  onStatsLoaded?: (stats: ReviewStats) => void;
+}
+
+export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
+  product,
+  onStatsLoaded,
+}) => {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [stats, setStats] = useState<ReviewStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -24,6 +45,8 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({ pr
   const [selectedRating, setSelectedRating] = useState<number | undefined>(undefined);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const onStatsLoadedRef = useRef(onStatsLoaded);
+  onStatsLoadedRef.current = onStatsLoaded;
 
   const { isAuthenticated } = useSelector((state: RootState) => state.persistedAuthReducer);
 
@@ -38,6 +61,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({ pr
       setReviews(res.data);
       setTotalPages(res.totalPages);
       setStats(res.stats);
+      onStatsLoadedRef.current?.(res.stats);
     } catch (error) {
       console.error('Error fetching reviews:', error);
     } finally {
@@ -69,12 +93,11 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({ pr
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-3">
         <div>
           <h2 className="font-display text-xl font-bold text-neutral-900 md:text-2xl">
-            Відгуки та питання
+            Відгуки покупців
           </h2>
           {stats && stats.totalCount > 0 && (
             <p className="font-sans text-xs text-neutral-500 md:text-sm">
-              На основі {stats.totalCount}{' '}
-              {stats.totalCount === 1 ? 'відгуку' : stats.totalCount < 5 ? 'відгуків' : 'відгуків'}
+              На основі {stats.totalCount} {getReviewWordGenitive(stats.totalCount)}
             </p>
           )}
         </div>
