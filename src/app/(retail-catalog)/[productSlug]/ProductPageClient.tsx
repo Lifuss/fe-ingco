@@ -122,7 +122,7 @@ export default function ProductPageClient({
   const [isBuyBoxCtaVisible, setIsBuyBoxCtaVisible] = useState(true);
   const buyBoxCtaRef = useRef<HTMLDivElement | null>(null);
 
-  const [addToCart] = useAddToCartMutation();
+  const [addToCart, { isLoading: isAddingToCart }] = useAddToCartMutation();
   const [addFavorite] = useAddFavoriteMutation();
   const [deleteFavorite] = useDeleteFavoriteMutation();
 
@@ -174,7 +174,7 @@ export default function ProductPageClient({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry) {
-          setIsBuyBoxCtaVisible(entry.isIntersecting);
+          setIsBuyBoxCtaVisible(entry.isIntersecting || entry.boundingClientRect.top > 0);
         }
       },
       { threshold: 0 },
@@ -272,7 +272,7 @@ export default function ProductPageClient({
 
   // Add to cart with custom quantity clamped to available stock
   const handleAddToCart = async () => {
-    if (!inStock) return;
+    if (!inStock || isAddingToCart) return;
     const requestedQty = typeof quantity === 'number' ? quantity : 1;
     const existingQty = cartItem?.quantity ?? 0;
     const maxAddable = Math.max(0, stockCount - existingQty);
@@ -913,19 +913,21 @@ export default function ProductPageClient({
                         <button
                           onClick={handleAddToCart}
                           type="button"
-                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100"
+                          disabled={isAddingToCart}
+                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <ShoppingCart size={14} />
-                          <span>Додати ще</span>
+                          <span>{isAddingToCart ? 'Додавання...' : 'Додати ще'}</span>
                         </button>
                       </div>
                     ) : (
                       <button
                         onClick={handleAddToCart}
-                        className="bg-primary-500 hover:bg-primary-600 active:bg-primary-700 font-display shadow-primary-500/10 hover:shadow-primary-500/20 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none"
+                        disabled={isAddingToCart}
+                        className="bg-primary-500 hover:bg-primary-600 active:bg-primary-700 font-display shadow-primary-500/10 hover:shadow-primary-500/20 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <ShoppingCart size={20} fill="currentColor" />
-                        <span>Додати до кошика</span>
+                        <span>{isAddingToCart ? 'Додавання...' : 'Додати до кошика'}</span>
                       </button>
                     )}
                   </div>
@@ -1283,12 +1285,13 @@ export default function ProductPageClient({
             ) : (
               <button
                 type="button"
+                disabled={isAddingToCart}
                 tabIndex={isBuyBoxCtaVisible ? -1 : undefined}
                 onClick={handleAddToCart}
-                className="bg-primary-500 hover:bg-primary-600 active:bg-primary-700 font-display flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md transition-colors"
+                className="bg-primary-500 hover:bg-primary-600 active:bg-primary-700 font-display flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md transition-colors disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <ShoppingCart size={16} fill="currentColor" />
-                <span>Купити</span>
+                <span>{isAddingToCart ? 'Додавання...' : 'Купити'}</span>
               </button>
             )}
           </div>
