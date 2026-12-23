@@ -17,7 +17,7 @@ const locations = [
     city: 'м. Герца',
     region: 'Чернівецька обл.',
     address: 'вул. Штефана Великого 12',
-    phone: CONTACTS.PHONES[1].label,
+    phone: CONTACTS.PHONES[0].label,
     scheduleWeekdays: '08:00 – 18:00',
     scheduleWeekend: '09:00 – 15:00',
     mapsUrl: 'https://maps.google.com/?q=Герца+вул.+Штефана+Великого+12',

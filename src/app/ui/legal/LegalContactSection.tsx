@@ -26,7 +26,7 @@ export default function LegalContactSection({
         </a>
       </p>
       <p className="mb-4 text-lg leading-relaxed">
-        Телефони для зв&apos;язку:{' '}
+        {CONTACTS.PHONES.length === 1 ? 'Телефон' : 'Телефони'} для зв&apos;язку:{' '}
         {CONTACTS.PHONES.map((phone, idx) => (
           <span key={phone.href}>
             {idx > 0 && ', '}
