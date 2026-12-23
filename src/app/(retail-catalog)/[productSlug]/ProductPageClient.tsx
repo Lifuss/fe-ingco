@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 
 import Image from 'next/image';
@@ -42,7 +42,6 @@ import { useAddFavoriteMutation, useDeleteFavoriteMutation } from '@/lib/appStat
 import { addProductToLocalStorageCart } from '@/lib/appState/user/slice';
 import Breadcrumbs from '~/ui/Breadcrumbs';
 import { ProductReviewsSection, getReviewWord } from '~/ui/product/ProductReviewsSection';
-import CatalogSidebar from '~/ui/catalog/CatalogSidebar';
 import ConsultationModal from '~/ui/modals/ConsultationModal';
 import ProductSkeleton from '~/ui/skeletons/ProductSkeleton';
 import ProductCard from '@/app/ui/product/ProductCard';
@@ -120,6 +119,8 @@ export default function ProductPageClient({
   const [copiedArticle, setCopiedArticle] = useState(false);
   const [justAddedToCart, setJustAddedToCart] = useState(false);
   const [reviewStats, setReviewStats] = useState<ReviewStats | null>(null);
+  const [isBuyBoxCtaVisible, setIsBuyBoxCtaVisible] = useState(true);
+  const buyBoxCtaRef = useRef<HTMLDivElement | null>(null);
 
   const [addToCart] = useAddToCartMutation();
   const [addFavorite] = useAddFavoriteMutation();
@@ -165,10 +166,30 @@ export default function ProductPageClient({
     };
   }, [product, hasRelatedProducts]);
 
+  // Observe primary Buy Box CTA visibility for the sticky mobile buy bar
+  useEffect(() => {
+    const target = buyBoxCtaRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) {
+          setIsBuyBoxCtaVisible(entry.isIntersecting);
+        }
+      },
+      { threshold: 0 },
+    );
+
+    observer.observe(target);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [product?.id]);
+
   if (!product || !product.id) {
     return (
-      <main className="mx-auto flex w-full max-w-[1680px] flex-col gap-4 bg-white px-4 pt-8 md:px-8 xl:flex-row xl:px-[60px] 2xl:gap-14">
-        <CatalogSidebar />
+      <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 bg-white px-4 pt-8 pb-20 md:px-8 lg:pb-12 xl:px-[60px]">
         <div className="min-h-[550px] w-full">
           <ProductSkeleton />
         </div>
@@ -381,6 +402,18 @@ export default function ProductPageClient({
     });
   }
 
+  const imageCount = galleryImages.filter((item) => item.type === 'image').length;
+
+  const handleSwipeNext = () => {
+    if (imageCount <= 1) return;
+    setActiveImageIndex((prev) => (prev + 1) % imageCount);
+  };
+
+  const handleSwipePrev = () => {
+    if (imageCount <= 1) return;
+    setActiveImageIndex((prev) => (prev - 1 + imageCount) % imageCount);
+  };
+
   // Smooth scroll helper
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -410,13 +443,13 @@ export default function ProductPageClient({
     <>
       <main className="flex min-h-[600px] flex-col gap-4 bg-neutral-50 pt-8">
         {/* Dynamic breadcrumbs */}
-        <div className="mx-auto w-full max-w-[1680px] px-4 md:px-8 xl:px-[60px]">
+        <div className="mx-auto w-full max-w-[1440px] px-4 md:px-8 xl:px-[60px]">
           <Breadcrumbs items={breadcrumbsItems} />
         </div>
 
         {/* ScrollSpy Tabs navigation */}
         <div className="sticky top-0 z-40 w-full border-b border-neutral-200 bg-white shadow-sm">
-          <div className="scrollbar-none mx-auto flex max-w-[1680px] gap-6 overflow-x-auto px-4 py-3.5 md:gap-10 md:px-8 xl:px-[60px]">
+          <div className="scrollbar-none mx-auto flex max-w-[1440px] gap-6 overflow-x-auto px-4 py-3.5 md:gap-10 md:px-8 xl:px-[60px]">
             {scrollSpyTabs.map((tab) => (
               <button
                 key={tab.id}
@@ -433,9 +466,7 @@ export default function ProductPageClient({
           </div>
         </div>
 
-        <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-4 px-4 py-6 md:px-8 xl:flex-row xl:px-[60px] 2xl:gap-14">
-          <CatalogSidebar />
-
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-4 pt-6 pb-20 md:px-8 lg:pb-12 xl:px-[60px]">
           <div className="flex w-full flex-col gap-10">
             {/* Section 1: Hero Block (Hero & Buy Box) */}
             <section
@@ -529,6 +560,10 @@ export default function ProductPageClient({
                     priority
                     className={galleryImages[activeImageIndex].className}
                     onOpenLightbox={() => setIsLightboxOpen(true)}
+                    onSwipeNext={handleSwipeNext}
+                    onSwipePrev={handleSwipePrev}
+                    currentIndex={activeImageIndex}
+                    totalCount={imageCount}
                   />
                 ) : (
                   <div className="relative mx-auto flex aspect-square w-full max-w-[580px] items-center justify-center overflow-hidden rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm select-none md:p-4">
@@ -838,60 +873,62 @@ export default function ProductPageClient({
                   </div>
 
                   {/* Primary CTA */}
-                  {!inStock ? (
-                    <button
-                      onClick={() =>
-                        openConsultationModal(
-                          `Цікавить поява або підбір аналога для товару: ${product.name} (Артикул: ${product.article}).`,
-                        )
-                      }
-                      className="font-display flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-neutral-100 px-5 py-3.5 text-sm font-bold text-neutral-800 transition-all select-none hover:border-neutral-400 hover:bg-neutral-200/70 md:text-base"
-                    >
-                      <Bell size={18} />
-                      <span>Повідомити про появу / Підібрати аналог</span>
-                    </button>
-                  ) : !hasValidPrice ? (
-                    <button
-                      onClick={() =>
-                        openConsultationModal(
-                          `Уточнити ціну на товар: ${product.name} (Артикул: ${product.article}).`,
-                        )
-                      }
-                      className="font-display flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-amber-500 bg-amber-500 px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none hover:bg-amber-600 active:bg-amber-700"
-                    >
-                      <Phone size={20} />
-                      <span>Уточнити ціну</span>
-                    </button>
-                  ) : isInCart ? (
-                    <div className="flex flex-col gap-2">
-                      <Link
-                        href="/cart"
-                        className="font-display flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-base font-bold text-white shadow-lg shadow-emerald-600/15 transition-all select-none hover:bg-emerald-700"
+                  <div ref={buyBoxCtaRef}>
+                    {!inStock ? (
+                      <button
+                        onClick={() =>
+                          openConsultationModal(
+                            `Цікавить поява або підбір аналога для товару: ${product.name} (Артикул: ${product.article}).`,
+                          )
+                        }
+                        className="font-display flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-neutral-100 px-5 py-3.5 text-sm font-bold text-neutral-800 transition-all select-none hover:border-neutral-400 hover:bg-neutral-200/70 md:text-base"
                       >
-                        <CheckCircle2 size={20} />
-                        <span>
-                          У кошику{cartItem?.quantity ? ` (${cartItem.quantity} шт.)` : ''} ·
-                          Оформити
-                        </span>
-                      </Link>
+                        <Bell size={18} />
+                        <span>Повідомити про появу / Підібрати аналог</span>
+                      </button>
+                    ) : !hasValidPrice ? (
+                      <button
+                        onClick={() =>
+                          openConsultationModal(
+                            `Уточнити ціну на товар: ${product.name} (Артикул: ${product.article}).`,
+                          )
+                        }
+                        className="font-display flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-amber-500 bg-amber-500 px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none hover:bg-amber-600 active:bg-amber-700"
+                      >
+                        <Phone size={20} />
+                        <span>Уточнити ціну</span>
+                      </button>
+                    ) : isInCart ? (
+                      <div className="flex flex-col gap-2">
+                        <Link
+                          href="/cart"
+                          className="font-display flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-base font-bold text-white shadow-lg shadow-emerald-600/15 transition-all select-none hover:bg-emerald-700"
+                        >
+                          <CheckCircle2 size={20} />
+                          <span>
+                            У кошику{cartItem?.quantity ? ` (${cartItem.quantity} шт.)` : ''} ·
+                            Оформити
+                          </span>
+                        </Link>
+                        <button
+                          onClick={handleAddToCart}
+                          type="button"
+                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100"
+                        >
+                          <ShoppingCart size={14} />
+                          <span>Додати ще</span>
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         onClick={handleAddToCart}
-                        type="button"
-                        className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100"
+                        className="bg-primary-500 hover:bg-primary-600 active:bg-primary-700 font-display shadow-primary-500/10 hover:shadow-primary-500/20 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none"
                       >
-                        <ShoppingCart size={14} />
-                        <span>Додати ще</span>
+                        <ShoppingCart size={20} fill="currentColor" />
+                        <span>Додати до кошика</span>
                       </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={handleAddToCart}
-                      className="bg-primary-500 hover:bg-primary-600 active:bg-primary-700 font-display shadow-primary-500/10 hover:shadow-primary-500/20 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-base font-bold text-white shadow-lg transition-all select-none"
-                    >
-                      <ShoppingCart size={20} fill="currentColor" />
-                      <span>Додати до кошика</span>
-                    </button>
-                  )}
+                    )}
+                  </div>
 
                   {/* Wishlist toggle for mobile */}
                   <button
@@ -1133,7 +1170,7 @@ export default function ProductPageClient({
 
             {/* Section 5: Related Products */}
             {hasRelatedProducts && (
-              <section id="cross-sell" className="scroll-mt-24 pb-12">
+              <section id="cross-sell" className="scroll-mt-24">
                 <h2 className="font-display mb-6 border-b border-neutral-200 pb-2 text-xl font-bold text-neutral-900 md:text-2xl">
                   Схожі товари
                 </h2>
@@ -1154,6 +1191,109 @@ export default function ProductPageClient({
           </div>
         </div>
       </main>
+
+      {/* Sticky Mobile Buy Bar */}
+      <div
+        aria-hidden={isBuyBoxCtaVisible}
+        className={`fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur-sm transition-all duration-300 ease-out lg:hidden ${
+          isBuyBoxCtaVisible
+            ? 'pointer-events-none translate-y-full opacity-0'
+            : 'translate-y-0 opacity-100'
+        }`}
+      >
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3">
+          {/* Price Summary */}
+          <div className="flex min-w-0 flex-col">
+            {isB2b ? (
+              hasValidPrice ? (
+                <>
+                  <span className="font-display text-lg leading-tight font-bold text-neutral-900">
+                    {Math.round(wholesalePriceUah).toLocaleString('uk-UA')} ₴
+                  </span>
+                  <span className="text-[11px] font-semibold text-neutral-400">
+                    ${Number(product.price || 0).toFixed(2)} / од.
+                  </span>
+                </>
+              ) : (
+                <span className="font-display text-base font-bold text-amber-600">
+                  Ціна за запитом
+                </span>
+              )
+            ) : isOnSale && product.rrcSale && product.rrcSale > 0 ? (
+              <>
+                <span className="font-display text-primary text-lg leading-tight font-bold">
+                  {Math.round(product.rrcSale).toLocaleString('uk-UA')} ₴
+                </span>
+                {product.priceRetailRecommendation > 0 && (
+                  <span className="text-xs leading-tight text-neutral-400 line-through">
+                    {Math.round(product.priceRetailRecommendation).toLocaleString('uk-UA')} ₴
+                  </span>
+                )}
+              </>
+            ) : product.priceRetailRecommendation > 0 ? (
+              <span className="font-display text-lg leading-tight font-bold text-neutral-900">
+                {Math.round(product.priceRetailRecommendation).toLocaleString('uk-UA')} ₴
+              </span>
+            ) : (
+              <span className="font-display text-base font-bold text-amber-600">
+                Ціна за запитом
+              </span>
+            )}
+          </div>
+
+          {/* Action CTA */}
+          <div className="shrink-0">
+            {!inStock ? (
+              <button
+                type="button"
+                tabIndex={isBuyBoxCtaVisible ? -1 : undefined}
+                onClick={() =>
+                  openConsultationModal(
+                    `Цікавить поява або підбір аналога для товару: ${product.name} (Артикул: ${product.article}).`,
+                  )
+                }
+                className="font-display flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-neutral-300 bg-neutral-100 px-4 py-2.5 text-sm font-bold text-neutral-800 transition-colors hover:bg-neutral-200/70"
+              >
+                <Bell size={16} />
+                <span>Немає в наявності</span>
+              </button>
+            ) : !hasValidPrice ? (
+              <button
+                type="button"
+                tabIndex={isBuyBoxCtaVisible ? -1 : undefined}
+                onClick={() =>
+                  openConsultationModal(
+                    `Уточнити ціну на товар: ${product.name} (Артикул: ${product.article}).`,
+                  )
+                }
+                className="font-display flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-amber-600"
+              >
+                <Phone size={16} />
+                <span>Уточнити ціну</span>
+              </button>
+            ) : isInCart ? (
+              <Link
+                href="/cart"
+                tabIndex={isBuyBoxCtaVisible ? -1 : undefined}
+                className="font-display flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-600/15 transition-colors hover:bg-emerald-700"
+              >
+                <CheckCircle2 size={16} />
+                <span>У кошику{cartItem?.quantity ? ` (${cartItem.quantity})` : ''}</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                tabIndex={isBuyBoxCtaVisible ? -1 : undefined}
+                onClick={handleAddToCart}
+                className="bg-primary-500 hover:bg-primary-600 active:bg-primary-700 font-display flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md transition-colors"
+              >
+                <ShoppingCart size={16} fill="currentColor" />
+                <span>Купити</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* Consultation Request Modal */}
       <ConsultationModal

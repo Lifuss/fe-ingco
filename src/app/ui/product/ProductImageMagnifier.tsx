@@ -12,6 +12,10 @@ interface ProductImageMagnifierProps {
   priority?: boolean;
   className?: string;
   onOpenLightbox: () => void;
+  onSwipeNext?: () => void;
+  onSwipePrev?: () => void;
+  currentIndex?: number;
+  totalCount?: number;
 }
 
 function canHover(): boolean {
@@ -27,10 +31,16 @@ export default function ProductImageMagnifier({
   priority = false,
   className = '',
   onOpenLightbox,
+  onSwipeNext,
+  onSwipePrev,
+  currentIndex,
+  totalCount,
 }: ProductImageMagnifierProps) {
   const [isHovered, setIsHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imageWrapperRef = useRef<HTMLDivElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didSwipeRef = useRef(false);
 
   const handleMouseEnter = useCallback(() => {
     if (canHover()) setIsHovered(true);
@@ -58,6 +68,44 @@ export default function ProductImageMagnifier({
     [isHovered],
   );
 
+  const handleTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+    didSwipeRef.current = false;
+    const touch = e.touches[0];
+    if (touch) {
+      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    }
+  }, []);
+
+  const handleTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      const touch = e.changedTouches[0];
+      if (!start || !touch) return;
+
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+
+      if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
+        didSwipeRef.current = true;
+        if (dx < 0) {
+          onSwipeNext?.();
+        } else {
+          onSwipePrev?.();
+        }
+      }
+    },
+    [onSwipeNext, onSwipePrev],
+  );
+
+  const handleClick = useCallback(() => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    onOpenLightbox();
+  }, [onOpenLightbox]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -71,12 +119,17 @@ export default function ProductImageMagnifier({
       role="button"
       tabIndex={0}
       aria-label="Збільшити зображення товару"
-      onClick={onOpenLightbox}
+      onClick={handleClick}
       onKeyDown={handleKeyDown}
+      onMouseDown={() => {
+        didSwipeRef.current = false;
+      }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onMouseMove={handleMouseMove}
-      className="group focus:ring-primary-500 relative mx-auto flex aspect-square w-full max-w-[580px] cursor-zoom-in items-center justify-center overflow-hidden rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm select-none focus:ring-2 focus:outline-none md:p-4"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="group focus:ring-primary-500 relative mx-auto flex aspect-square w-full max-w-[580px] cursor-zoom-in touch-pan-y items-center justify-center overflow-hidden rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm select-none focus:ring-2 focus:outline-none md:p-4"
     >
       {/* Product Badges (top-left) */}
       {badges && badges.length > 0 && (
@@ -101,6 +154,13 @@ export default function ProductImageMagnifier({
         <ZoomIn size={14} className="stroke-[2.5]" />
         <span className="hidden text-[11px] font-medium sm:inline">Збільшити</span>
       </div>
+
+      {/* Mobile Gallery Counter Pill (bottom-right) */}
+      {typeof currentIndex === 'number' && typeof totalCount === 'number' && totalCount > 1 && (
+        <div className="pointer-events-none absolute right-4 bottom-4 z-10 rounded-full bg-neutral-900/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-xs lg:hidden">
+          {currentIndex + 1} / {totalCount}
+        </div>
+      )}
 
       {/* Main Image with Inner Magnifier Transform */}
       <div
