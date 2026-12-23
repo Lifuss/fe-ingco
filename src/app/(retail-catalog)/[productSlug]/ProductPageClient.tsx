@@ -166,24 +166,23 @@ export default function ProductPageClient({
     };
   }, [product, hasRelatedProducts]);
 
-  // Observe primary Buy Box CTA visibility for the sticky mobile buy bar
+  // Track primary Buy Box CTA position via passive scroll/resize for the sticky mobile buy bar
   useEffect(() => {
     const target = buyBoxCtaRef.current;
-    if (!target || typeof IntersectionObserver === 'undefined') return;
+    if (!target) return;
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry) {
-          setIsBuyBoxCtaVisible(entry.isIntersecting || entry.boundingClientRect.top > 0);
-        }
-      },
-      { threshold: 0 },
-    );
+    const updateVisibility = () => {
+      const shouldHideSticky = target.getBoundingClientRect().bottom > 0;
+      setIsBuyBoxCtaVisible((prev) => (prev === shouldHideSticky ? prev : shouldHideSticky));
+    };
 
-    observer.observe(target);
+    updateVisibility();
+    window.addEventListener('scroll', updateVisibility, { passive: true });
+    window.addEventListener('resize', updateVisibility, { passive: true });
 
     return () => {
-      observer.disconnect();
+      window.removeEventListener('scroll', updateVisibility);
+      window.removeEventListener('resize', updateVisibility);
     };
   }, [product?.id]);
 
