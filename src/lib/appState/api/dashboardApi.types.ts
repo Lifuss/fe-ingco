@@ -74,6 +74,7 @@ export interface GetDashboardOrdersParams {
 export interface GetDashboardOrdersResponse {
   orders: Order[];
   totalPages: number;
+  total?: number;
   stats: OrderStats;
 }
 
@@ -94,6 +95,7 @@ export interface GetSupportTicketsParams {
 export interface GetSupportTicketsResponse {
   tickets: SupportTicket[];
   totalPages: number;
+  total?: number;
 }
 
 export interface UpdateSupportTicketPayload {

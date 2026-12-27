@@ -1,23 +1,10 @@
 'use no memo';
 'use client';
 
-import Pagination from '@/app/ui/Pagination';
-import Table from '@/app/ui/Table';
-import {
-  useGetDashboardOrdersQuery,
-  useUpdateDashboardOrderMutation,
-} from '@/lib/appState/api/dashboardApi';
-import { useAppSelector } from '@/lib/hooks';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
-import { useCallback, useMemo, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
-import AdminOrderModal from '@/app/ui/modals/AdminOrderModal';
-import ConfirmModal from '@/app/ui/modals/ConfirmModal';
-import { Order, OrderStatusEnum } from '@/lib/types';
-import { useGetCurrencyRatesQuery } from '@/lib/appState/api/currencyApi';
-import { selectUSDRate } from '@/lib/appState/main/selectors';
-import { Button } from '@/app/ui/buttons/button';
-import { printOrderExcel } from '@/lib/utils';
 import clsx from 'clsx';
 import {
   Layers,
@@ -30,8 +17,24 @@ import {
   FileSpreadsheet,
   Eye,
   ChevronDown,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import Pagination, { parsePaginationLimit } from '@/app/ui/Pagination';
+import CrmDataTable from '@/app/ui/dashboard/CrmDataTable';
+import StatusBadge from '@/app/ui/dashboard/StatusBadge';
+import AdminOrderModal from '@/app/ui/modals/AdminOrderModal';
+import ConfirmModal from '@/app/ui/modals/ConfirmModal';
+import { Button } from '@/app/ui/buttons/button';
+import {
+  useGetDashboardOrdersQuery,
+  useUpdateDashboardOrderMutation,
+} from '@/lib/appState/api/dashboardApi';
+import { useGetCurrencyRatesQuery } from '@/lib/appState/api/currencyApi';
+import { selectUSDRate } from '@/lib/appState/main/selectors';
+import { useAppSelector } from '@/lib/hooks';
+import { Order, OrderStatusEnum } from '@/lib/types';
+import { printOrderExcel } from '@/lib/utils';
 
 type OrderTableRow = {
   numberCol: string;
@@ -64,10 +67,20 @@ const defaultOrderStats = {
   'замовлення скасовано': 0,
 };
 
+interface StatusDropdownState {
+  order: Order;
+  top: number;
+  left: number;
+  openUpward: boolean;
+}
+
+const DROPDOWN_ESTIMATED_HEIGHT = 230;
+const DROPDOWN_WIDTH = 224;
+
 const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [openDropdownCode, setOpenDropdownCode] = useState<string | null>(null);
+  const [openStatusDropdown, setOpenStatusDropdown] = useState<StatusDropdownState | null>(null);
   const [statusConfirm, setStatusConfirm] = useState<{
     isOpen: boolean;
     order: Order | null;
@@ -82,17 +95,24 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Read status, page, query from URL search parameters
-  let page = searchParams.get('page') ? parseInt(searchParams.get('page') as string) : 1;
+  const rawPage = searchParams?.get('page');
+  let page = rawPage ? parseInt(rawPage, 10) : 1;
   page = !page || page < 1 ? 1 : page;
 
-  const query = searchParams.get('query') || '';
-  const status = (searchParams.get('status') as StatusType) || 'всі';
+  const limit = parsePaginationLimit(searchParams?.get('limit') ?? null, 20);
+  const query = searchParams?.get('query') || '';
+  const status = (searchParams?.get('status') as StatusType) || 'всі';
 
-  const { data: ordersData } = useGetDashboardOrdersQuery({
+  const {
+    data: ordersData,
+    isLoading,
+    isFetching,
+    isError,
+    refetch,
+  } = useGetDashboardOrdersQuery({
     page,
     q: query,
-    limit: 20,
+    limit,
     isRetail,
     status,
   });
@@ -100,7 +120,19 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
 
   const orders = useMemo(() => ordersData?.orders || [], [ordersData]);
   const totalPages = ordersData?.totalPages || 0;
+  const totalItems = ordersData?.total;
   const orderStats = ordersData?.stats || defaultOrderStats;
+
+  const hasActiveFilters = Boolean(query || (status && status !== 'всі'));
+
+  const handleResetFilters = useCallback(() => {
+    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    params.delete('query');
+    params.delete('status');
+    params.delete('page');
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  }, [pathname, router, searchParams]);
 
   const fallbackUsdRate = useAppSelector(selectUSDRate);
   const { data: currencyData, refetch: refetchCurrency } = useGetCurrencyRatesQuery();
@@ -116,9 +148,32 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
   );
   const closeModal = () => setIsOpen(false);
 
+  useEffect(() => {
+    if (!openStatusDropdown) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenStatusDropdown(null);
+      }
+    };
+    const handleViewportChange = () => {
+      setOpenStatusDropdown(null);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleViewportChange, true);
+    window.addEventListener('resize', handleViewportChange);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      window.removeEventListener('resize', handleViewportChange);
+    };
+  }, [openStatusDropdown]);
+
   const handleStatusChange = useCallback((order: Order, newStatus: OrderStatusEnum) => {
     if (order.status === newStatus) return;
-    setOpenDropdownCode(null);
+    setOpenStatusDropdown(null);
     setStatusConfirm({
       isOpen: true,
       order,
@@ -162,9 +217,14 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
 
   const handleFilterClick = (statusValue: StatusType) => {
     const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
-    params.set('status', statusValue);
+    if (statusValue === 'всі') {
+      params.delete('status');
+    } else {
+      params.set('status', statusValue);
+    }
     params.set('page', '1');
-    router.push(`${pathname}?${params.toString()}`);
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
   };
 
   const getStatusStyle = (st: OrderStatusEnum) => {
@@ -172,7 +232,7 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
       case OrderStatusEnum.OrderCompleted:
         return 'bg-emerald-50 text-emerald-700 ring-emerald-600/20';
       case OrderStatusEnum.OrderCancelled:
-        return 'bg-red-50 text-red-700 ring-red-600/20';
+        return 'bg-rose-50 text-rose-700 ring-rose-600/20';
       case OrderStatusEnum.PendingConfirmation:
         return 'bg-amber-50 text-amber-700 ring-amber-600/20';
       case OrderStatusEnum.PendingPayment:
@@ -182,7 +242,7 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
       case OrderStatusEnum.Shipped:
         return 'bg-indigo-50 text-indigo-700 ring-indigo-600/20';
       default:
-        return 'bg-neutral-50 text-neutral-700 ring-neutral-600/20';
+        return 'bg-neutral-100 text-neutral-600 ring-neutral-500/20';
     }
   };
 
@@ -213,11 +273,11 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
       return {
         numberCol: order.orderCode,
         dateCol: new Date(order.createdAt).toLocaleDateString('uk-UA'),
-        loginCol: '', // Rendered dynamically inside cells
+        loginCol: '',
         statusCol: order.status,
         commentCol: order.comment,
         totalPrice: calculatedTotal,
-        actionsCol: '', // Rendered dynamically
+        actionsCol: '',
       };
     });
   }, [orders, currentLiveUsdRate, isRetail]);
@@ -227,6 +287,7 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
       {
         header: 'Номер',
         accessorKey: 'numberCol',
+        meta: { align: 'left', widthClass: 'w-[130px] whitespace-nowrap' },
         cell: ({ row }) => (
           <button
             type="button"
@@ -235,7 +296,7 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
               openModal(row.original.numberCol);
             }}
             title="Детальніше"
-            className="cursor-pointer font-bold text-neutral-900 transition-colors hover:text-blue-600 hover:underline focus-visible:text-blue-600 focus-visible:underline focus-visible:outline-none"
+            className="cursor-pointer font-bold text-neutral-900 tabular-nums transition-colors hover:text-blue-600 hover:underline focus-visible:text-blue-600 focus-visible:underline focus-visible:outline-none"
           >
             № {row.original.numberCol}
           </button>
@@ -244,13 +305,17 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
       {
         header: 'Дата',
         accessorKey: 'dateCol',
+        meta: { align: 'left', widthClass: 'w-[120px] whitespace-nowrap' },
         cell: ({ row }) => (
-          <span className="font-bold text-neutral-500">{row.original.dateCol}</span>
+          <span className="font-semibold text-neutral-500 tabular-nums">
+            {row.original.dateCol}
+          </span>
         ),
       },
       {
         header: 'Клієнт',
         accessorKey: 'loginCol',
+        meta: { align: 'left', widthClass: 'min-w-[200px]' },
         cell: ({ row }) => {
           const order = orders.find((o) => o.orderCode === row.original.numberCol);
           if (!order) return <span className="text-neutral-400">—</span>;
@@ -297,9 +362,9 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
                   {subDetails}
                 </span>
               )}
-              <div className="mt-0.5 flex flex-col text-[10px] font-semibold text-neutral-400">
-                {phone && <span>📞 {phone}</span>}
-                {email && <span>✉️ {email}</span>}
+              <div className="mt-0.5 flex flex-col text-[11px] font-medium text-neutral-400">
+                {phone && <span>{phone}</span>}
+                {email && <span>{email}</span>}
               </div>
             </div>
           );
@@ -308,94 +373,73 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
       {
         header: 'Статус',
         accessorKey: 'statusCol',
+        meta: { align: 'left', widthClass: 'w-[200px]' },
         cell: ({ row }) => {
           const order = orders.find((o) => o.orderCode === row.original.numberCol);
           if (!order) return <span className="text-neutral-700">{row.original.statusCol}</span>;
 
-          const handleStatusClick = (e: React.MouseEvent) => {
+          const isMenuOpen = openStatusDropdown?.order.orderCode === order.orderCode;
+
+          const handleStatusClick = (e: React.MouseEvent<HTMLButtonElement>) => {
             e.stopPropagation();
-            setOpenDropdownCode(openDropdownCode === order.orderCode ? null : order.orderCode);
+            if (isMenuOpen) {
+              setOpenStatusDropdown(null);
+              return;
+            }
+            const rect = e.currentTarget.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const openUpward = spaceBelow < DROPDOWN_ESTIMATED_HEIGHT && rect.top > spaceBelow;
+            const left = Math.min(Math.max(8, rect.left), window.innerWidth - DROPDOWN_WIDTH - 8);
+            const top = openUpward ? rect.top - 6 : rect.bottom + 6;
+            setOpenStatusDropdown({ order, top, left, openUpward });
           };
 
           return (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={handleStatusClick}
-                className={clsx(
-                  'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1 transition-all ring-inset hover:brightness-95',
-                  getStatusStyle(order.status),
-                )}
-              >
-                <span>{order.status}</span>
-                <ChevronDown size={11} className="stroke-[3]" />
-              </button>
-
-              {openDropdownCode === order.orderCode && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setOpenDropdownCode(null);
-                    }}
-                  />
-                  <div className="animate-fade-in absolute left-0 z-50 mt-1.5 w-56 rounded-xl border border-neutral-200/80 bg-white p-1 shadow-lg">
-                    {Object.values(OrderStatusEnum).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenDropdownCode(null);
-                          handleStatusChange(order, st);
-                        }}
-                        className={clsx(
-                          'block w-full rounded-lg px-3 py-1.5 text-left text-xs font-bold text-neutral-700 transition-colors duration-150 hover:bg-neutral-50 hover:text-black',
-                          order.status === st && 'bg-blue-50 text-blue-600',
-                        )}
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-                </>
+            <button
+              type="button"
+              onClick={handleStatusClick}
+              aria-expanded={isMenuOpen}
+              aria-haspopup="menu"
+              className={clsx(
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ring-1 transition-all ring-inset hover:brightness-95',
+                getStatusStyle(order.status),
               )}
-            </div>
+            >
+              <span>{order.status}</span>
+              <ChevronDown
+                size={11}
+                className={clsx('stroke-[3] transition-transform', isMenuOpen && 'rotate-180')}
+              />
+            </button>
           );
         },
       },
       {
         header: 'Коментар',
         accessorKey: 'commentCol',
+        meta: { align: 'center', widthClass: 'w-[110px]' },
         cell: ({ row }) => (
-          <span
-            className={clsx(
-              'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold',
-              row.original.commentCol
-                ? 'bg-amber-50 text-amber-800'
-                : 'bg-neutral-50 text-neutral-400',
-            )}
-          >
+          <StatusBadge variant={row.original.commentCol ? 'amber' : 'neutral'}>
             {row.original.commentCol ? 'Так' : 'Немає'}
-          </span>
+          </StatusBadge>
         ),
       },
       {
         header: 'Сума зам. грн',
         accessorKey: 'totalPrice',
+        meta: { align: 'right', widthClass: 'w-[150px] whitespace-nowrap' },
         cell: ({ row }) => {
           const order = orders.find((o) => o.orderCode === row.original.numberCol);
           const orderRate =
             order?.usdRate && Number(order.usdRate) > 1 ? Number(order.usdRate) : null;
 
           return (
-            <div className="flex flex-col">
-              <span className="font-extrabold text-neutral-800">
+            <div className="flex flex-col items-end tabular-nums">
+              <span className="font-bold text-neutral-900">
                 {row.original.totalPrice.toLocaleString('uk-UA')} ₴
               </span>
               {!isRetail && order && (
-                <span className="text-[10px] font-medium text-neutral-400">
+                <span className="text-[11px] font-medium text-neutral-400">
                   ${Number(order.totalPrice).toFixed(2)}
                   {orderRate ? ` · курс ${orderRate}` : ''}
                 </span>
@@ -407,6 +451,7 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
       {
         header: 'Дії',
         accessorKey: 'actionsCol',
+        meta: { align: 'center', widthClass: 'w-[100px]' },
         cell: ({ row }) => {
           const order = orders.find((o) => o.orderCode === row.original.numberCol);
           if (!order) return null;
@@ -417,7 +462,8 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
                 type="button"
                 onClick={(e) => handleExcelClick(e, order)}
                 title="Скачати Excel"
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-neutral-200/40 bg-neutral-50 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+                aria-label={`Скачати Excel для замовлення №${order.orderCode}`}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-neutral-200/70 bg-neutral-50 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
               >
                 <FileSpreadsheet size={16} />
               </button>
@@ -428,7 +474,8 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
                   openModal(order.orderCode);
                 }}
                 title="Детальніше"
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-neutral-200/40 bg-neutral-50 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+                aria-label={`Детальніше про замовлення №${order.orderCode}`}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-neutral-200/70 bg-neutral-50 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
               >
                 <Eye size={16} />
               </button>
@@ -437,10 +484,9 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
         },
       },
     ],
-    [orders, openDropdownCode, handleStatusChange, openModal, isRetail],
+    [orders, openStatusDropdown, openModal, isRetail],
   );
 
-  // Compute status cards stats
   const statsList = useMemo(() => {
     const totalCount = Object.values(orderStats || {}).reduce((a, b) => a + b, 0);
 
@@ -503,8 +549,8 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
         id: 'замовлення скасовано',
         label: 'Скасовано',
         count: orderStats?.['замовлення скасовано'] || 0,
-        color: 'border-red-500 shadow-red-50 text-red-600',
-        bg: 'bg-red-50/50',
+        color: 'border-rose-500 shadow-rose-50 text-rose-600',
+        bg: 'bg-rose-50/50',
         icon: <XCircle size={18} />,
         active: status === 'замовлення скасовано',
       },
@@ -530,17 +576,17 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
       )}
 
       {/* Interactive Status Cards Row */}
-      <div className="mb-6 grid grid-cols-2 gap-3 select-none sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7">
+      <div className="mb-5 grid grid-cols-2 gap-3 select-none sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7">
         {statsList.map((st) => (
           <button
             key={st.id}
             type="button"
             onClick={() => handleFilterClick(st.id as StatusType)}
             className={clsx(
-              'flex cursor-pointer flex-col justify-between rounded-xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 active:scale-98',
+              'flex cursor-pointer flex-col justify-between rounded-xl border p-4 text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:scale-98',
               st.active
-                ? [st.color, st.bg, 'border-2 shadow-md ring-1 ring-neutral-100']
-                : 'border-neutral-200/60 bg-white hover:shadow-md',
+                ? [st.color, st.bg, 'border-2 shadow-sm ring-1 ring-neutral-100']
+                : 'border-neutral-200 bg-white hover:shadow-sm',
             )}
           >
             <div className="flex w-full items-center justify-between gap-1.5 text-neutral-400">
@@ -551,7 +597,7 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
             </div>
             <span
               className={clsx(
-                'mt-2 text-xl font-extrabold',
+                'mt-2 text-xl font-extrabold tabular-nums',
                 st.active ? 'text-neutral-900' : 'text-neutral-800',
               )}
             >
@@ -561,20 +607,83 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
         ))}
       </div>
 
-      {/* Main Table */}
-      <div className="overflow-hidden rounded-xl border border-neutral-200/50 shadow-sm">
-        <Table
-          columns={columns}
-          data={data}
-          headerColor="bg-neutral-50/70"
-          borderColor="border-neutral-200"
-          scrollTrigger={page}
+      {hasActiveFilters && (
+        <div className="mb-4 flex items-center justify-end">
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-600 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900"
+          >
+            <RotateCcw size={13} />
+            Скинути фільтри
+          </button>
+        </div>
+      )}
+
+      <CrmDataTable
+        columns={columns}
+        data={data}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        isError={isError}
+        errorMessage="Не вдалося завантажити замовлення. Спробуйте ще раз."
+        onRetry={() => refetch()}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+        emptyTitle={
+          hasActiveFilters ? 'Замовлень за вибраними фільтрами не знайдено' : 'Замовлень ще немає'
+        }
+        scrollTrigger={page}
+      />
+
+      <div className="mt-5 w-full">
+        <Pagination
+          totalPages={totalPages}
+          totalItems={totalItems}
+          currentLimit={limit}
+          showLimitSelector
         />
       </div>
 
-      <div className="mx-auto mt-6 w-fit">
-        <Pagination totalPages={totalPages} />
-      </div>
+      {openStatusDropdown &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenStatusDropdown(null);
+              }}
+            />
+            <div
+              role="menu"
+              style={{ top: openStatusDropdown.top, left: openStatusDropdown.left }}
+              className={clsx(
+                'animate-fade-in fixed z-50 w-56 rounded-xl border border-neutral-200/80 bg-white p-1 shadow-lg',
+                openStatusDropdown.openUpward && '-translate-y-full',
+              )}
+            >
+              {Object.values(OrderStatusEnum).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleStatusChange(openStatusDropdown.order, st);
+                  }}
+                  className={clsx(
+                    'block w-full cursor-pointer rounded-lg px-3 py-1.5 text-left text-xs font-semibold text-neutral-700 transition-colors duration-150 hover:bg-neutral-50 hover:text-black',
+                    openStatusDropdown.order.status === st && 'bg-blue-50 text-blue-600',
+                  )}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </>,
+          document.body,
+        )}
 
       <AdminOrderModal
         closeModal={closeModal}

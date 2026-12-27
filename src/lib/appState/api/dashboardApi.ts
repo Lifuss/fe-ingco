@@ -140,6 +140,7 @@ export const dashboardApi = baseApi.injectEndpoints({
       transformResponse: (response: {
         orders: unknown[];
         totalPages: number;
+        total?: number;
         stats: GetDashboardOrdersResponse['stats'];
       }) => ({
         ...response,

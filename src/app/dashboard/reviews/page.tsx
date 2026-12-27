@@ -1,20 +1,34 @@
+'use no memo';
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { Suspense, useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Star, CheckCircle, Trash2, Eye, EyeOff, Loader2, X } from 'lucide-react';
+import { type ColumnDef } from '@tanstack/react-table';
+import { Star, CheckCircle, Trash2, Eye, EyeOff, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { fetchAdminReviews, deleteReview, toggleApproveReview } from '@/lib/api/reviews';
 import { Review } from '@/lib/types';
 import SearchBar from '@/app/ui/search';
+import Pagination, { parsePaginationLimit } from '@/app/ui/Pagination';
 import ConfirmModal from '@/app/ui/modals/ConfirmModal';
+import CrmDataTable from '@/app/ui/dashboard/CrmDataTable';
+import { CrmPageHeader, CrmTableToolbar } from '@/app/ui/dashboard/CrmTableToolbar';
+import StatusBadge from '@/app/ui/dashboard/StatusBadge';
 
-export default function ReviewsDashboardPage() {
+function getFullImageUrl(path: string) {
+  if (path.startsWith('http')) return path;
+  const baseUrl = process.env.NEXT_PUBLIC_API || '';
+  return `${baseUrl}${path}`;
+}
+
+function ReviewsDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const pageParam = Number(searchParams?.get('page')) || 1;
+  const rawPage = Number(searchParams?.get('page'));
+  const pageParam = rawPage && rawPage >= 1 ? rawPage : 1;
+  const limitParam = parsePaginationLimit(searchParams?.get('limit') ?? null, 20);
   const searchParam = searchParams?.get('query') || '';
   const ratingParam = searchParams?.get('rating') ? Number(searchParams?.get('rating')) : undefined;
 
@@ -22,16 +36,18 @@ export default function ReviewsDashboardPage() {
   const [total, setTotal] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isError, setIsError] = useState<boolean>(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
 
   const loadAdminReviews = useCallback(async () => {
     setIsLoading(true);
+    setIsError(false);
     try {
       const res = await fetchAdminReviews({
         page: pageParam,
-        limit: 15,
+        limit: limitParam,
         search: searchParam,
         rating: ratingParam,
       });
@@ -39,30 +55,44 @@ export default function ReviewsDashboardPage() {
       setTotal(res.total);
       setTotalPages(res.totalPages);
     } catch (error: unknown) {
+      setIsError(true);
       const err = error as { message?: string };
       toast.error(err?.message || 'Не вдалося завантажити відгуки');
     } finally {
       setIsLoading(false);
     }
-  }, [pageParam, searchParam, ratingParam]);
+  }, [pageParam, limitParam, searchParam, ratingParam]);
 
   useEffect(() => {
     loadAdminReviews();
   }, [loadAdminReviews]);
 
-  const updateFilters = (newParams: Record<string, string | number | undefined>) => {
-    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
-    Object.entries(newParams).forEach(([key, val]) => {
-      if (val !== undefined && val !== '') {
-        params.set(key, String(val));
-      } else {
-        params.delete(key);
-      }
-    });
-    router.push(`/dashboard/reviews?${params.toString()}`);
-  };
+  const updateFilters = useCallback(
+    (newParams: Record<string, string | number | undefined>) => {
+      const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+      Object.entries(newParams).forEach(([key, val]) => {
+        if (val !== undefined && val !== '') {
+          params.set(key, String(val));
+        } else {
+          params.delete(key);
+        }
+      });
+      const qs = params.toString();
+      router.push(qs ? `/dashboard/reviews?${qs}` : '/dashboard/reviews');
+    },
+    [router, searchParams],
+  );
 
-  const handleToggleApprove = async (id: number) => {
+  const handleResetFilters = useCallback(() => {
+    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    params.delete('query');
+    params.delete('rating');
+    params.delete('page');
+    const qs = params.toString();
+    router.push(qs ? `/dashboard/reviews?${qs}` : '/dashboard/reviews');
+  }, [router, searchParams]);
+
+  const handleToggleApprove = useCallback(async (id: number) => {
     try {
       const updated = await toggleApproveReview(id);
       setReviews((prev) =>
@@ -73,7 +103,7 @@ export default function ReviewsDashboardPage() {
       const err = error as { message?: string };
       toast.error(err?.message || 'Помилка зміни статусу відгуку');
     }
-  };
+  }, []);
 
   const handleConfirmDelete = async () => {
     if (deleteTargetId === null) return;
@@ -88,35 +118,204 @@ export default function ReviewsDashboardPage() {
       toast.error(err?.message || 'Не вдалося видалити відгук');
     } finally {
       setDeletingId(null);
+      setDeleteTargetId(null);
     }
   };
 
-  const getFullImageUrl = (path: string) => {
-    if (path.startsWith('http')) return path;
-    const baseUrl = process.env.NEXT_PUBLIC_API || '';
-    return `${baseUrl}${path}`;
-  };
+  const hasActiveFilters = Boolean(searchParam || ratingParam);
+
+  const columns = useMemo<ColumnDef<Review>[]>(
+    () => [
+      {
+        header: 'Товар',
+        id: 'product',
+        meta: { align: 'left', widthClass: 'w-[220px] max-w-[240px]' },
+        cell: ({ row }) => {
+          const review = row.original;
+          if (!review.product) {
+            return <span className="text-neutral-400">Товар видалено</span>;
+          }
+          return (
+            <Link
+              href={`/${review.product.slug}`}
+              target="_blank"
+              className="group flex items-center gap-3"
+            >
+              <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-neutral-200 bg-white p-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={getFullImageUrl(review.product.image)}
+                  alt={review.product.name}
+                  className="h-full w-full object-contain"
+                />
+              </div>
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-semibold text-neutral-900 group-hover:text-blue-600">
+                  {review.product.name}
+                </span>
+                <span className="text-[11px] text-neutral-400">арт. {review.product.article}</span>
+              </div>
+            </Link>
+          );
+        },
+      },
+      {
+        header: 'Автор',
+        id: 'author',
+        meta: { align: 'left', widthClass: 'w-[180px]' },
+        cell: ({ row }) => {
+          const review = row.original;
+          const userName = review.user
+            ? `${review.user.firstName || ''} ${review.user.lastName || ''}`.trim() || 'Покупець'
+            : 'Покупець';
+
+          return (
+            <div className="flex flex-col whitespace-nowrap">
+              <span className="font-semibold text-neutral-900">{userName}</span>
+              {review.user?.email && (
+                <span className="text-[11px] text-neutral-400">{review.user.email}</span>
+              )}
+              {review.isVerifiedBuyer && (
+                <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+                  <CheckCircle size={10} /> Покупець
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        header: 'Оцінка',
+        id: 'rating',
+        meta: { align: 'center', widthClass: 'w-[120px]' },
+        cell: ({ row }) => {
+          const rating = row.original.rating;
+          return (
+            <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
+              <span className="font-bold text-amber-500 tabular-nums">{rating}</span>
+              <div className="flex">
+                {[1, 2, 3, 4, 5].map((s) => (
+                  <Star
+                    key={s}
+                    size={13}
+                    className={s <= rating ? 'fill-amber-400 text-amber-400' : 'text-neutral-200'}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        header: 'Текст відгуку',
+        id: 'comment',
+        meta: { align: 'left', widthClass: 'min-w-[240px] max-w-md' },
+        cell: ({ row }) => {
+          const review = row.original;
+          return (
+            <div className="flex flex-col gap-1.5">
+              <p className="line-clamp-3 text-xs whitespace-pre-line text-neutral-800">
+                {review.comment}
+              </p>
+              {review.pros && (
+                <div className="text-[11px] text-emerald-700">
+                  <span className="font-semibold">Переваги:</span> {review.pros}
+                </div>
+              )}
+              {review.cons && (
+                <div className="text-[11px] text-rose-700">
+                  <span className="font-semibold">Недоліки:</span> {review.cons}
+                </div>
+              )}
+              {review.images && review.images.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {review.images.map((img, i) => {
+                    const src = getFullImageUrl(img);
+                    return (
+                      <button
+                        key={`${review.id}-img-${i}`}
+                        type="button"
+                        onClick={() => setLightboxImg(src)}
+                        className="h-10 w-10 cursor-pointer overflow-hidden rounded-md border border-neutral-200 bg-neutral-50 hover:ring-2 hover:ring-blue-500"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={src} alt="Фото відгуку" className="h-full w-full object-cover" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        header: 'Статус',
+        id: 'status',
+        meta: { align: 'center', widthClass: 'w-[140px]' },
+        cell: ({ row }) =>
+          row.original.isApproved ? (
+            <StatusBadge variant="success" icon={<Eye size={12} />}>
+              Опубліковано
+            </StatusBadge>
+          ) : (
+            <StatusBadge variant="neutral" icon={<EyeOff size={12} />}>
+              Приховано
+            </StatusBadge>
+          ),
+      },
+      {
+        header: 'Дії',
+        id: 'actions',
+        meta: { align: 'center', widthClass: 'w-[110px]' },
+        cell: ({ row }) => {
+          const review = row.original;
+          return (
+            <div className="flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleToggleApprove(review.id)}
+                className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border transition-colors ${
+                  review.isApproved
+                    ? 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                }`}
+                title={review.isApproved ? 'Приховати відгук' : 'Опублікувати відгук'}
+                aria-label={review.isApproved ? 'Приховати відгук' : 'Опублікувати відгук'}
+              >
+                {review.isApproved ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteTargetId(review.id)}
+                disabled={deletingId === review.id}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-rose-200/70 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                title="Видалити відгук"
+                aria-label="Видалити відгук"
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          );
+        },
+      },
+    ],
+    [deletingId, handleToggleApprove],
+  );
 
   return (
-    <div className="flex flex-col gap-6 p-6 md:p-8">
-      {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-neutral-900 md:text-3xl">
-            Модерація відгуків ({total})
-          </h1>
-          <p className="font-sans text-xs text-neutral-500 md:text-sm">
-            Управління відгуками покупців та фотографіями товарів
-          </p>
-        </div>
+    <div className="w-full max-w-full">
+      <CrmPageHeader
+        title="Модерація відгуків"
+        description="Управління відгуками покупців та фотографіями товарів"
+        count={total}
+      />
 
-        {/* Search and Filters Form */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="w-72 md:w-96">
-            <SearchBar placeholder="Пошук по тексту, товару або автору..." variant="dashboard" />
-          </div>
-
-          {/* Rating filter select */}
+      <CrmTableToolbar
+        search={
+          <SearchBar placeholder="Пошук по тексту, товару або автору..." variant="dashboard" />
+        }
+        filters={
           <select
             value={ratingParam || ''}
             onChange={(e) =>
@@ -125,7 +324,8 @@ export default function ReviewsDashboardPage() {
                 page: 1,
               })
             }
-            className="rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold text-neutral-700 focus:border-amber-500 focus:outline-none md:text-sm"
+            aria-label="Фільтр за оцінкою"
+            className="cursor-pointer rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-neutral-700 shadow-xs transition-colors hover:border-neutral-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none sm:text-sm"
           >
             <option value="">Всі оцінки</option>
             <option value="5">5 зірок</option>
@@ -134,217 +334,33 @@ export default function ReviewsDashboardPage() {
             <option value="2">2 зірки</option>
             <option value="1">1 зірка</option>
           </select>
-        </div>
+        }
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+      />
+
+      <CrmDataTable
+        columns={columns}
+        data={reviews}
+        isLoading={isLoading && reviews.length === 0}
+        isFetching={isLoading && reviews.length > 0}
+        isError={isError}
+        errorMessage="Не вдалося завантажити відгуки. Перевірте з’єднання та спробуйте ще раз."
+        onRetry={loadAdminReviews}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+        emptyTitle={hasActiveFilters ? 'Відгуків за фільтрами не знайдено' : 'Відгуків ще немає'}
+        scrollTrigger={pageParam}
+      />
+
+      <div className="mt-5 w-full">
+        <Pagination
+          totalPages={totalPages}
+          totalItems={total}
+          currentLimit={limitParam}
+          showLimitSelector
+        />
       </div>
-
-      {/* Reviews Table */}
-      <div className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white shadow-sm">
-        <table className="w-full text-left font-sans text-xs md:text-sm">
-          <thead className="border-b border-neutral-200 bg-neutral-50 font-semibold text-neutral-600 uppercase">
-            <tr>
-              <th className="p-4">Товар</th>
-              <th className="p-4">Автор</th>
-              <th className="p-4">Оцінка</th>
-              <th className="p-4">Текст відгуку</th>
-              <th className="p-4">Статус</th>
-              <th className="p-4 text-right">Дії</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100 text-neutral-800">
-            {isLoading ? (
-              <tr>
-                <td colSpan={6} className="p-12 text-center text-neutral-400">
-                  <div className="flex items-center justify-center gap-2">
-                    <Loader2 size={20} className="animate-spin text-amber-500" />
-                    Завантаження відгуків...
-                  </div>
-                </td>
-              </tr>
-            ) : reviews.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="p-12 text-center text-neutral-400">
-                  Відгуків не знайдено
-                </td>
-              </tr>
-            ) : (
-              reviews.map((review) => {
-                const userName = review.user
-                  ? `${review.user.firstName || ''} ${review.user.lastName || ''}`.trim() ||
-                    'Покупець'
-                  : 'Покупець';
-
-                return (
-                  <tr key={review.id} className="transition-colors hover:bg-neutral-50/80">
-                    {/* Product */}
-                    <td className="max-w-[220px] p-4">
-                      {review.product ? (
-                        <Link
-                          href={`/${review.product.slug}`}
-                          target="_blank"
-                          className="group flex items-center gap-3"
-                        >
-                          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-neutral-200 bg-white p-1">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={getFullImageUrl(review.product.image)}
-                              alt={review.product.name}
-                              className="h-full w-full object-contain"
-                            />
-                          </div>
-                          <div className="flex flex-col overflow-hidden">
-                            <span className="truncate font-semibold text-neutral-900 group-hover:text-amber-600">
-                              {review.product.name}
-                            </span>
-                            <span className="text-[11px] text-neutral-400">
-                              арт. {review.product.article}
-                            </span>
-                          </div>
-                        </Link>
-                      ) : (
-                        <span className="text-neutral-400">Товар видалено</span>
-                      )}
-                    </td>
-
-                    {/* Author */}
-                    <td className="p-4 whitespace-nowrap">
-                      <div className="flex flex-col">
-                        <span className="font-semibold text-neutral-900">{userName}</span>
-                        {review.user?.email && (
-                          <span className="text-[11px] text-neutral-400">{review.user.email}</span>
-                        )}
-                        {review.isVerifiedBuyer && (
-                          <span className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
-                            <CheckCircle size={10} /> Покупець
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Rating */}
-                    <td className="p-4 whitespace-nowrap">
-                      <div className="flex items-center gap-1">
-                        <span className="font-bold text-amber-500">{review.rating}</span>
-                        <div className="flex">
-                          {[1, 2, 3, 4, 5].map((s) => (
-                            <Star
-                              key={s}
-                              size={14}
-                              className={
-                                s <= review.rating
-                                  ? 'fill-amber-400 text-amber-400'
-                                  : 'text-neutral-200'
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Comment & Pros/Cons & Photos */}
-                    <td className="max-w-xs p-4 md:max-w-md">
-                      <div className="flex flex-col gap-2">
-                        <p className="line-clamp-3 text-xs whitespace-pre-line text-neutral-800">
-                          {review.comment}
-                        </p>
-                        {review.pros && (
-                          <div className="text-[11px] text-emerald-700">
-                            <span className="font-semibold">Переваги:</span> {review.pros}
-                          </div>
-                        )}
-                        {review.cons && (
-                          <div className="text-[11px] text-rose-700">
-                            <span className="font-semibold">Недоліки:</span> {review.cons}
-                          </div>
-                        )}
-
-                        {/* Thumbnails */}
-                        {review.images && review.images.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {review.images.map((img, i) => {
-                              const src = getFullImageUrl(img);
-                              return (
-                                <button
-                                  key={i}
-                                  onClick={() => setLightboxImg(src)}
-                                  className="h-10 w-10 overflow-hidden rounded-md border border-neutral-200 bg-neutral-50 hover:ring-2 hover:ring-amber-500"
-                                >
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={src}
-                                    alt="Фото"
-                                    className="h-full w-full object-cover"
-                                  />
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Status */}
-                    <td className="p-4 whitespace-nowrap">
-                      {review.isApproved ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                          <Eye size={12} /> Опубліковано
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-500">
-                          <EyeOff size={12} /> Приховано
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Actions */}
-                    <td className="p-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => handleToggleApprove(review.id)}
-                          className={`rounded-lg p-2 transition-colors ${
-                            review.isApproved
-                              ? 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
-                              : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
-                          }`}
-                          title={review.isApproved ? 'Приховати відгук' : 'Опублікувати відгук'}
-                        >
-                          {review.isApproved ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                        <button
-                          onClick={() => setDeleteTargetId(review.id)}
-                          disabled={deletingId === review.id}
-                          className="rounded-lg bg-rose-50 p-2 text-rose-600 transition-colors hover:bg-rose-100 disabled:opacity-50"
-                          title="Видалити відгук"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex justify-center gap-2 pt-4">
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <button
-              key={p}
-              onClick={() => updateFilters({ page: p })}
-              className={`h-9 w-9 rounded-xl font-sans text-xs font-semibold transition-all ${
-                p === pageParam
-                  ? 'bg-neutral-900 text-white'
-                  : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
-              }`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Lightbox photo view */}
       {lightboxImg && (
@@ -354,8 +370,10 @@ export default function ReviewsDashboardPage() {
         >
           <div className="relative max-h-[90vh] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
             <button
+              type="button"
               onClick={() => setLightboxImg(null)}
-              className="absolute -top-3 -right-3 rounded-full bg-white p-2 text-neutral-800 shadow-lg hover:bg-neutral-100"
+              aria-label="Закрити перегляд фото"
+              className="absolute -top-3 -right-3 cursor-pointer rounded-full bg-white p-2 text-neutral-800 shadow-lg hover:bg-neutral-100"
             >
               <X size={20} />
             </button>
@@ -380,5 +398,17 @@ export default function ReviewsDashboardPage() {
         cancelText="Скасувати"
       />
     </div>
+  );
+}
+
+export default function ReviewsDashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-10 text-center font-medium text-neutral-500">Завантаження...</div>
+      }
+    >
+      <ReviewsDashboardContent />
+    </Suspense>
   );
 }

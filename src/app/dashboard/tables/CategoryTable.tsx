@@ -1,22 +1,23 @@
 'use no memo';
 'use client';
 
-import Table from '@/app/ui/Table';
+import { useCallback, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { type ColumnDef } from '@tanstack/react-table';
+import Modal from 'react-modal';
+import { Pencil, Trash2 } from 'lucide-react';
+import { toast } from 'react-toastify';
+import CrmDataTable from '@/app/ui/dashboard/CrmDataTable';
+import StatusBadge from '@/app/ui/dashboard/StatusBadge';
 import {
   useGetCategoriesQuery,
   useUpdateCategoryMutation,
   useDeleteCategoryMutation,
 } from '@/lib/appState/api/categoriesApi';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
-import { type ColumnDef } from '@tanstack/react-table';
-import Modal from 'react-modal';
+import { Category } from '@/lib/types';
 import { customModalStyles } from '../../ui/modals/CategoryModal';
 import ConfirmModal from '../../ui/modals/ConfirmModal';
 import CategoryForm from '../../ui/forms/CategoryForm';
-import { toast } from 'react-toastify';
-import Icon from '@/app/ui/assets/Icon';
-import { Category } from '@/lib/types';
 import CategorySortView from './CategorySortView';
 
 type CategoryTableRow = {
@@ -92,14 +93,32 @@ const CategoryTable = () => {
     parentId?: number | null;
     showInMenu?: boolean;
   }>({ name: '', renderSort: 0, showInMenu: true });
+
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+
   const viewMode: 'table' | 'sort' = searchParams?.get('view') === 'sort' ? 'sort' : 'table';
   const query = searchParams?.get('query') || '';
-  const { data: productsCategories } = useGetCategoriesQuery(query);
+
+  const {
+    data: productsCategories,
+    isLoading,
+    isFetching,
+    isError,
+    refetch,
+  } = useGetCategoriesQuery(query);
   const [updateCategory] = useUpdateCategoryMutation();
   const [deleteCategory] = useDeleteCategoryMutation();
+
+  const hasActiveFilters = Boolean(query);
+
+  const handleResetFilters = useCallback(() => {
+    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    params.delete('query');
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  }, [pathname, router, searchParams]);
 
   const handleViewChange = (mode: 'table' | 'sort') => {
     const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
@@ -196,6 +215,7 @@ const CategoryTable = () => {
       {
         header: 'Найменування',
         accessorKey: 'nameCol',
+        meta: { align: 'left', widthClass: 'min-w-[240px]' },
         cell: ({ row }) => {
           const depth = row.original.depthCol;
           return (
@@ -206,7 +226,7 @@ const CategoryTable = () => {
               {depth > 0 && <span className="font-mono text-neutral-400">└─</span>}
               <span
                 className={
-                  depth === 0 ? 'font-bold text-neutral-900' : 'font-medium text-neutral-600'
+                  depth === 0 ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-600'
                 }
               >
                 {row.original.nameCol}
@@ -218,65 +238,79 @@ const CategoryTable = () => {
       {
         header: 'Кількість товарів',
         accessorKey: 'productsCountCol',
+        meta: { align: 'right', widthClass: 'w-[160px] whitespace-nowrap' },
+        cell: ({ row }) => (
+          <span className="font-semibold text-neutral-800 tabular-nums">
+            {row.original.productsCountCol}
+          </span>
+        ),
       },
       {
         header: 'Сортування',
         accessorKey: 'renderSortCol',
+        meta: { align: 'right', widthClass: 'w-[120px] whitespace-nowrap' },
+        cell: ({ row }) => (
+          <span className="font-medium text-neutral-500 tabular-nums">
+            {row.original.renderSortCol}
+          </span>
+        ),
       },
       {
         header: 'Меню',
         accessorKey: 'showInMenuCol',
+        meta: { align: 'center', widthClass: 'w-[100px]' },
         cell: ({ row }) => (
-          <div className="flex justify-center">
-            <span
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold tracking-wider uppercase ${row.original.showInMenuCol ? 'border border-green-100 bg-green-50 text-green-600' : 'border border-orange-100 bg-orange-50 text-orange-600'}`}
-            >
-              {row.original.showInMenuCol ? 'Так' : 'Ні'}
-            </span>
-          </div>
+          <StatusBadge variant={row.original.showInMenuCol ? 'success' : 'warning'}>
+            {row.original.showInMenuCol ? 'Так' : 'Ні'}
+          </StatusBadge>
         ),
       },
       {
         header: 'Редагувати',
         accessorKey: 'editCol',
+        meta: { align: 'center', widthClass: 'w-[100px]' },
         cell: ({ row }) => (
-          <button
-            className="flex w-full justify-center"
-            onClick={() =>
-              openModal(
-                row.original.editCol,
-                row.original.nameCol,
-                row.original.slugCol,
-                row.original.seoKeywordsCol,
-                row.original.renderSortCol,
-                row.original.parentIdCol,
-                row.original.showInMenuCol,
-              )
-            }
-          >
-            <Icon
-              icon="edit"
-              className="fill-inactive h-[25px] w-[25px] cursor-pointer transition-colors hover:fill-black"
-            />
-          </button>
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() =>
+                openModal(
+                  row.original.editCol,
+                  row.original.nameCol,
+                  row.original.slugCol,
+                  row.original.seoKeywordsCol,
+                  row.original.renderSortCol,
+                  row.original.parentIdCol,
+                  row.original.showInMenuCol,
+                )
+              }
+              title="Редагувати категорію"
+              aria-label={`Редагувати категорію ${row.original.nameCol}`}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-400 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+            >
+              <Pencil size={16} />
+            </button>
+          </div>
         ),
       },
       {
         header: 'Видалити',
         accessorKey: 'deleteCol',
+        meta: { align: 'center', widthClass: 'w-[100px]' },
         cell: ({ row }) => (
-          <button
-            type="button"
-            className="flex w-full justify-center"
-            onClick={() =>
-              setDeleteConfirm({ id: row.original.deleteCol, name: row.original.nameCol })
-            }
-          >
-            <Icon
-              icon="delete"
-              className="fill-inactive h-[28px] w-[27px] cursor-pointer transition-colors hover:fill-black"
-            />
-          </button>
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() =>
+                setDeleteConfirm({ id: row.original.deleteCol, name: row.original.nameCol })
+              }
+              title="Видалити категорію"
+              aria-label={`Видалити категорію ${row.original.nameCol}`}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
         ),
       },
     ],
@@ -294,16 +328,16 @@ const CategoryTable = () => {
   };
 
   return (
-    <div className="flex w-full flex-col gap-6 font-sans">
+    <div className="flex w-full flex-col gap-5 font-sans">
       {/* View Mode Tabs */}
       <div className="flex border-b border-neutral-200">
         <button
           type="button"
           onClick={() => handleViewChange('table')}
-          className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-bold transition-all ${
+          className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-semibold transition-all ${
             viewMode === 'table'
-              ? 'border-blue-500 text-blue-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
+              ? 'border-blue-600 font-bold text-blue-600'
+              : 'border-transparent text-neutral-500 hover:text-neutral-700'
           }`}
         >
           Список категорій
@@ -311,22 +345,30 @@ const CategoryTable = () => {
         <button
           type="button"
           onClick={() => handleViewChange('sort')}
-          className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-bold transition-all ${
+          className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-semibold transition-all ${
             viewMode === 'sort'
-              ? 'border-blue-500 text-blue-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
+              ? 'border-blue-600 font-bold text-blue-600'
+              : 'border-transparent text-neutral-500 hover:text-neutral-700'
           }`}
         >
-          Сортування (Drag & Drop)
+          Сортування (Drag &amp; Drop)
         </button>
       </div>
 
       {viewMode === 'table' ? (
-        <Table
+        <CrmDataTable
           columns={columns}
           data={data}
-          headerColor="bg-blue-200"
-          borderColor="border-gray-400"
+          isLoading={isLoading}
+          isFetching={isFetching}
+          isError={isError}
+          errorMessage="Не вдалося завантажити категорії. Спробуйте ще раз."
+          onRetry={() => refetch()}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={handleResetFilters}
+          emptyTitle={
+            hasActiveFilters ? 'Категорій за вашим запитом не знайдено' : 'Категорій ще немає'
+          }
         />
       ) : (
         <CategorySortView />

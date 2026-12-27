@@ -2,14 +2,16 @@
 'use client';
 
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import Table from '@/app/ui/Table';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ColumnDef } from '@tanstack/react-table';
-import { apiIngco } from '@/lib/appState/user/operation';
+import { Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import Icon from '@/app/ui/assets/Icon';
+import CrmDataTable from '@/app/ui/dashboard/CrmDataTable';
+import StatusBadge from '@/app/ui/dashboard/StatusBadge';
 import { AttributeModalEdit } from '@/app/ui/modals/AttributeModal';
 import ConfirmModal from '@/app/ui/modals/ConfirmModal';
 import AttributeUsageModal, { UsedProduct } from '@/app/ui/modals/AttributeUsageModal';
+import { apiIngco } from '@/lib/appState/user/operation';
 import { ProductAttribute } from '@/lib/types';
 
 type AttributeTableRow = {
@@ -30,8 +32,13 @@ interface AttributesTableProps {
 }
 
 const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTableProps) => {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   const [attributes, setAttributes] = useState<ProductAttribute[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isError, setIsError] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedAttribute, setSelectedAttribute] = useState<ProductAttribute | null>(null);
   const [deleteConfirmAttr, setDeleteConfirmAttr] = useState<{ id: number; name: string } | null>(
@@ -44,7 +51,10 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
   } | null>(null);
 
   const fetchAttributes = useCallback(() => {
-    Promise.resolve().then(() => setLoading(true));
+    Promise.resolve().then(() => {
+      setLoading(true);
+      setIsError(false);
+    });
     apiIngco
       .get('/attributes')
       .then((res) => {
@@ -54,6 +64,7 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
       })
       .catch((err) => {
         console.error('Failed to fetch attributes:', err);
+        setIsError(true);
         toast.error('Не вдалося завантажити список характеристик');
       })
       .finally(() => setLoading(false));
@@ -62,6 +73,13 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
   useEffect(() => {
     fetchAttributes();
   }, [refreshTrigger, fetchAttributes]);
+
+  const handleResetFilters = useCallback(() => {
+    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    params.delete('query');
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  }, [pathname, router, searchParams]);
 
   const executeDelete = useCallback(
     (id: number, name: string) => {
@@ -93,6 +111,8 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
     setIsEditOpen(true);
   }, []);
 
+  const hasActiveFilters = Boolean(query);
+
   const data = useMemo<AttributeTableRow[]>(
     () =>
       attributes
@@ -119,8 +139,9 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
       {
         header: 'Код (slug)',
         accessorKey: 'codeCol',
+        meta: { align: 'left', widthClass: 'w-[170px] whitespace-nowrap' },
         cell: ({ row }) => (
-          <div className="w-fit rounded border border-neutral-200/60 bg-neutral-50 px-2 py-1 font-mono text-xs font-bold text-neutral-600">
+          <div className="w-fit rounded border border-neutral-200/80 bg-neutral-50 px-2 py-0.5 font-mono text-xs font-semibold text-neutral-600">
             {row.original.codeCol}
           </div>
         ),
@@ -128,6 +149,7 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
       {
         header: 'Назва характеристики',
         accessorKey: 'nameCol',
+        meta: { align: 'left', widthClass: 'min-w-[200px]' },
         cell: ({ row }) => (
           <span className="font-semibold text-neutral-900">{row.original.nameCol}</span>
         ),
@@ -135,27 +157,26 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
       {
         header: 'Режим значень',
         accessorKey: 'isMultipleCol',
+        meta: { align: 'center', widthClass: 'w-[150px]' },
         cell: ({ row }) =>
           row.original.isMultipleCol ? (
-            <span className="inline-flex items-center rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700">
-              Мультиселект
-            </span>
+            <StatusBadge variant="purple">Мультиселект</StatusBadge>
           ) : (
-            <span className="inline-flex items-center rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600">
-              Одиночне
-            </span>
+            <StatusBadge variant="neutral">Одиночне</StatusBadge>
           ),
       },
       {
         header: 'Одиниці',
         accessorKey: 'unitCol',
+        meta: { align: 'center', widthClass: 'w-[110px] whitespace-nowrap' },
         cell: ({ row }) => (
-          <span className="font-bold text-neutral-500">{row.original.unitCol}</span>
+          <span className="font-semibold text-neutral-500">{row.original.unitCol}</span>
         ),
       },
       {
         header: 'Варіанти значень',
         accessorKey: 'optionsCol',
+        meta: { align: 'left', widthClass: 'min-w-[200px]' },
         cell: ({ row }) => {
           const opts = row.original.optionsCol;
           if (opts.length === 0)
@@ -170,15 +191,12 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
           return (
             <div className="flex max-w-[320px] flex-wrap gap-1">
               {opts.slice(0, 3).map((o) => (
-                <span
-                  key={o}
-                  className="rounded border border-blue-100 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700"
-                >
+                <StatusBadge key={o} variant="info">
                   {o}
-                </span>
+                </StatusBadge>
               ))}
               {opts.length > 3 && (
-                <span className="self-center px-1 text-[10px] font-bold text-neutral-400">
+                <span className="self-center px-1 text-[11px] font-semibold text-neutral-400 tabular-nums">
                   +{opts.length - 3}
                 </span>
               )}
@@ -189,56 +207,65 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
       {
         header: 'Редагувати',
         accessorKey: 'editCol',
+        meta: { align: 'center', widthClass: 'w-[100px]' },
         cell: ({ row }) => {
           const rawAttr = attributes.find((a) => a.id === row.original.editCol);
           return (
-            <button
-              className="flex w-full cursor-pointer justify-center select-none"
-              onClick={() => rawAttr && openEditModal(rawAttr)}
-            >
-              <Icon
-                icon="edit"
-                className="fill-inactive h-[25px] w-[25px] cursor-pointer transition-colors hover:fill-black"
-              />
-            </button>
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => rawAttr && openEditModal(rawAttr)}
+                title="Редагувати характеристику"
+                aria-label={`Редагувати характеристику ${row.original.nameCol}`}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-400 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+              >
+                <Pencil size={16} />
+              </button>
+            </div>
           );
         },
       },
       {
         header: 'Видалити',
         accessorKey: 'deleteCol',
+        meta: { align: 'center', widthClass: 'w-[100px]' },
         cell: ({ row }) => (
-          <button
-            className="flex w-full cursor-pointer justify-center select-none"
-            onClick={() =>
-              setDeleteConfirmAttr({ id: row.original.deleteCol, name: row.original.nameCol })
-            }
-          >
-            <Icon
-              icon="delete"
-              className="fill-inactive h-[28px] w-[27px] cursor-pointer transition-colors hover:fill-black"
-            />
-          </button>
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() =>
+                setDeleteConfirmAttr({ id: row.original.deleteCol, name: row.original.nameCol })
+              }
+              title="Видалити характеристику"
+              aria-label={`Видалити характеристику ${row.original.nameCol}`}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
         ),
       },
     ],
     [attributes, openEditModal],
   );
 
-  if (loading && attributes.length === 0) {
-    return (
-      <div className="py-10 text-center font-bold text-gray-500">Завантаження характеристик...</div>
-    );
-  }
-
   return (
     <div className="w-full">
-      <Table
+      <CrmDataTable
         columns={columns}
         data={data}
-        headerColor="bg-blue-200"
-        borderColor="border-gray-400"
+        isLoading={loading && attributes.length === 0}
+        isFetching={loading && attributes.length > 0}
+        isError={isError}
+        errorMessage="Не вдалося завантажити список характеристик. Спробуйте ще раз."
+        onRetry={fetchAttributes}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
+        emptyTitle={
+          hasActiveFilters ? 'Характеристик за вашим запитом не знайдено' : 'Характеристик ще немає'
+        }
       />
+
       <AttributeModalEdit
         isOpen={isEditOpen}
         closeModal={() => setIsEditOpen(false)}

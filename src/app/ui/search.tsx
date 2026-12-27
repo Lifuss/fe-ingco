@@ -23,18 +23,53 @@ function SearchFooContent({ placeholder, variant = 'default' }: SearchFooProps) 
   const router = useRouter();
   const paramsRoute = useParams();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const searchParamsStr = searchParams ? searchParams.toString() : '';
+  const searchParamsStrRef = useRef(searchParamsStr);
 
   const searchQuery = searchParams?.get('query')?.toString() || '';
+  const lastPushedQueryRef = useRef<string>(searchQuery);
   const [term, setTerm] = useState(searchQuery);
+  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
+  const [lastPushedQuery, setLastPushedQuery] = useState(searchQuery);
+
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery);
+    if (searchQuery !== lastPushedQuery) {
+      setLastPushedQuery(searchQuery);
+      setTerm(searchQuery);
+    }
+  }
 
   const categorySlug = paramsRoute?.categorySlug;
-  const { data: categories = [] } = useGetCategoriesQuery('');
+  const { data: categories = [] } = useGetCategoriesQuery('', {
+    skip: variant === 'dashboard' || !categorySlug,
+  });
   const currentCategory = categories?.find((c) => c.slug === categorySlug);
   const currentCategoryName = currentCategory?.name || '';
 
   useEffect(() => {
-    setTerm(searchQuery);
+    searchParamsStrRef.current = searchParamsStr;
+  }, [searchParamsStr]);
+
+  useEffect(() => {
+    if (searchQuery !== lastPushedQueryRef.current) {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      lastPushedQueryRef.current = searchQuery;
+    }
   }, [searchQuery]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
 
   let validPathname = '/';
   if (
@@ -47,9 +82,11 @@ function SearchFooContent({ placeholder, variant = 'default' }: SearchFooProps) 
   }
 
   const handleSearch = (termToSearch: string) => {
-    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    const params = new URLSearchParams(searchParamsStrRef.current);
 
     const trimmed = termToSearch.trim();
+    lastPushedQueryRef.current = trimmed;
+    setLastPushedQuery(trimmed);
     if (trimmed) {
       params.set('query', trimmed);
       params.set('page', '1');
@@ -78,18 +115,39 @@ function SearchFooContent({ placeholder, variant = 'default' }: SearchFooProps) 
   const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setTerm(val);
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
     if (val === '') {
       handleSearch('');
+      return;
+    }
+
+    if (variant === 'dashboard') {
+      debounceTimerRef.current = setTimeout(() => {
+        handleSearch(val);
+      }, 350);
     }
   };
 
   const handleReset = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     setTerm('');
     handleSearch('');
     inputRef.current?.focus();
   };
 
   const handleSubmit = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     handleSearch(term);
   };
 
@@ -114,11 +172,11 @@ function SearchFooContent({ placeholder, variant = 'default' }: SearchFooProps) 
         <input
           id="dashboard-search"
           name="search"
-          className="w-full rounded-xl border border-neutral-300 bg-white py-2 pr-24 pl-10 text-sm font-semibold text-neutral-800 shadow-sm transition-all placeholder:font-normal placeholder:text-neutral-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+          className="w-full rounded-xl border border-neutral-200 bg-white py-2 pr-24 pl-10 text-sm font-medium text-neutral-800 shadow-xs transition-all placeholder:font-normal placeholder:text-neutral-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
           placeholder={placeholder}
           onChange={handleInput}
           value={term}
-          aria-label="Search"
+          aria-label="Пошук"
           ref={inputRef}
           autoComplete="off"
           onKeyDown={handleKeyDown}
