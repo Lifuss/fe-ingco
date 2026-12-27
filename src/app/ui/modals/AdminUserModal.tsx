@@ -66,14 +66,11 @@ const AdminUserModal = ({ isOpen, closeModal, user }: AdminUserModalProps) => {
     isVerified,
     isB2B,
     updatedAt,
+    deletedAt,
+    deleted,
   } = selectedUser;
 
-  const userWithDeleteFlags = selectedUser as User & {
-    deletedAt?: string | null;
-    deleted?: boolean;
-  };
-  const isDeletedUser =
-    Boolean(userWithDeleteFlags.deletedAt) || Boolean(userWithDeleteFlags.deleted);
+  const isDeletedUser = Boolean(deletedAt) || Boolean(deleted);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -91,7 +88,7 @@ const AdminUserModal = ({ isOpen, closeModal, user }: AdminUserModalProps) => {
       ...userValidate
     } = normalizeUser;
 
-    if (!selectedUser.isVerified && userValidate.isVerified && !userValidate.password) {
+    if (!user?.isVerified && userValidate.isVerified && !userValidate.password) {
       toast.error(
         'Поле пароль обовʼязкове для заповнення, якщо ви хочете змінити статус верифікації',
       );

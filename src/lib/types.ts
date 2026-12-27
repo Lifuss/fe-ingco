@@ -75,6 +75,8 @@ export interface User {
   resetToken?: string;
   isB2B: boolean;
   isB2b?: boolean;
+  deleted?: boolean;
+  deletedAt?: string | null;
 }
 
 export enum OrderStatusEnum {

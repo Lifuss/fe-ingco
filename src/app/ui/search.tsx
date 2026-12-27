@@ -55,9 +55,7 @@ function SearchFooContent({ placeholder, variant = 'default' }: SearchFooProps) 
       params.set('page', '1');
     } else {
       params.delete('query');
-      if (params.get('page') === '1') {
-        params.delete('page');
-      }
+      params.delete('page');
     }
 
     const queryString = params.toString();
