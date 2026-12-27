@@ -7,11 +7,12 @@ import {
   useUpdateCategoryMutation,
   useDeleteCategoryMutation,
 } from '@/lib/appState/api/categoriesApi';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
 import Modal from 'react-modal';
 import { customModalStyles } from '../../ui/modals/CategoryModal';
+import ConfirmModal from '../../ui/modals/ConfirmModal';
 import CategoryForm from '../../ui/forms/CategoryForm';
 import { toast } from 'react-toastify';
 import Icon from '@/app/ui/assets/Icon';
@@ -79,8 +80,8 @@ function getSortedHierarchy(categories: Category[]): (Category & { depth: number
 }
 
 const CategoryTable = () => {
-  const [viewMode, setViewMode] = useState<'table' | 'sort'>('table');
   const [isOpen, setIsOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
   const [selectedId, setSelectedId] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<{
     id?: number;
@@ -92,10 +93,24 @@ const CategoryTable = () => {
     showInMenu?: boolean;
   }>({ name: '', renderSort: 0, showInMenu: true });
   const searchParams = useSearchParams();
-  const query = searchParams.get('query') || '';
+  const router = useRouter();
+  const pathname = usePathname();
+  const viewMode: 'table' | 'sort' = searchParams?.get('view') === 'sort' ? 'sort' : 'table';
+  const query = searchParams?.get('query') || '';
   const { data: productsCategories } = useGetCategoriesQuery(query);
   const [updateCategory] = useUpdateCategoryMutation();
   const [deleteCategory] = useDeleteCategoryMutation();
+
+  const handleViewChange = (mode: 'table' | 'sort') => {
+    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    if (mode === 'sort') {
+      params.set('view', 'sort');
+    } else {
+      params.delete('view');
+    }
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  };
 
   const openModal = (
     id: number,
@@ -146,6 +161,8 @@ const CategoryTable = () => {
         .catch((err) => {
           if (err?.status === 409 || err?.response?.status === 409) {
             toast.error('Категорія з такою назвою вже існує');
+          } else {
+            toast.error('Помилка при оновленні категорії');
           }
         });
     }
@@ -249,17 +266,11 @@ const CategoryTable = () => {
         accessorKey: 'deleteCol',
         cell: ({ row }) => (
           <button
+            type="button"
             className="flex w-full justify-center"
-            onClick={() => {
-              deleteCategory(row.original.deleteCol)
-                .unwrap()
-                .then(() => toast.success('Категорію успішно видалено'))
-                .catch(() =>
-                  toast.error(
-                    "В категорії існують прив'язані товари, видаліть їх, або змініть категорію",
-                  ),
-                );
-            }}
+            onClick={() =>
+              setDeleteConfirm({ id: row.original.deleteCol, name: row.original.nameCol })
+            }
           >
             <Icon
               icon="delete"
@@ -269,15 +280,26 @@ const CategoryTable = () => {
         ),
       },
     ],
-    [deleteCategory],
+    [],
   );
+
+  const handleConfirmDelete = () => {
+    if (!deleteConfirm) return;
+    deleteCategory(deleteConfirm.id)
+      .unwrap()
+      .then(() => toast.success('Категорію успішно видалено'))
+      .catch(() =>
+        toast.error("В категорії існують прив'язані товари, видаліть їх, або змініть категорію"),
+      );
+  };
 
   return (
     <div className="flex w-full flex-col gap-6 font-sans">
       {/* View Mode Tabs */}
       <div className="flex border-b border-neutral-200">
         <button
-          onClick={() => setViewMode('table')}
+          type="button"
+          onClick={() => handleViewChange('table')}
           className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-bold transition-all ${
             viewMode === 'table'
               ? 'border-blue-500 text-blue-600'
@@ -287,7 +309,8 @@ const CategoryTable = () => {
           Список категорій
         </button>
         <button
-          onClick={() => setViewMode('sort')}
+          type="button"
+          onClick={() => handleViewChange('sort')}
           className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-bold transition-all ${
             viewMode === 'sort'
               ? 'border-blue-500 text-blue-600'
@@ -317,6 +340,17 @@ const CategoryTable = () => {
       >
         <CategoryForm handleSubmit={handleSubmit} defaultValue={selectedCategory} />
       </Modal>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteConfirm)}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={handleConfirmDelete}
+        type="danger"
+        title="Видалення категорії"
+        message={`Ви впевнені, що хочете видалити категорію «${deleteConfirm?.name || ''}»? Цю дію неможливо скасувати.`}
+        confirmText="Видалити"
+        cancelText="Скасувати"
+      />
     </div>
   );
 };

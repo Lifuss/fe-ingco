@@ -1,7 +1,6 @@
 import { baseApi } from './baseApi';
 import { apiIngco } from '../user/operation';
 import { Category, FilterAttribute } from '@/lib/types';
-import { toast } from 'react-toastify';
 
 export const categoriesApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
@@ -49,7 +48,6 @@ export const categoriesApi = baseApi.injectEndpoints({
         } catch {
           // Still invalidate on error to keep cache consistent with server state
           dispatch(baseApi.util.invalidateTags([{ type: 'Category', id: 'LIST' }]));
-          toast.error('Помилка при створенні категорії');
         }
       },
     }),
@@ -95,7 +93,6 @@ export const categoriesApi = baseApi.injectEndpoints({
               { type: 'Category', id: 'LIST' },
             ]),
           );
-          toast.error('Помилка при оновленні категорії');
         }
       },
     }),

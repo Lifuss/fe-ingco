@@ -29,6 +29,7 @@ import {
 import { useGetCategoriesQuery } from '@/lib/appState/api/categoriesApi';
 import { useGetCurrencyRatesQuery } from '@/lib/appState/api/currencyApi';
 import { Product } from '@/lib/types';
+import ConfirmModal from '@/app/ui/modals/ConfirmModal';
 import clsx from 'clsx';
 
 // ==========================================
@@ -81,6 +82,7 @@ function ProductSheetsContent() {
   // Drafts state: product.id -> DraftProduct
   const [drafts, setDrafts] = useState<Record<number, DraftProduct>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
 
   // Image preview modal state
   const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null);
@@ -269,6 +271,11 @@ function ProductSheetsContent() {
 
   // Revert all unsaved drafts
   const handleResetAll = () => {
+    if (dirtyCount === 0) return;
+    setIsResetConfirmOpen(true);
+  };
+
+  const handleConfirmResetAll = () => {
     if (dirtyCount === 0) return;
     setDrafts({});
     toast.info('Всі незбережені зміни скинуто');
@@ -1109,6 +1116,17 @@ function ProductSheetsContent() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={isResetConfirmOpen}
+        onClose={() => setIsResetConfirmOpen(false)}
+        onConfirm={handleConfirmResetAll}
+        type="warning"
+        title="Скинути незбережені зміни?"
+        message={`Ви впевнені, що хочете скинути всі незбережені зміни (${dirtyCount})? Всі внесені правки буде втрачено.`}
+        confirmText="Скинути"
+        cancelText="Скасувати"
+      />
     </div>
   );
 }

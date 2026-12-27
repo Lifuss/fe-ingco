@@ -7,7 +7,7 @@ import SupportTicketModal from '@/app/ui/modals/SupportTicketModal';
 import { useGetSupportTicketsQuery } from '@/lib/appState/api/dashboardApi';
 import { SupportTicket } from '@/lib/types';
 import clsx from 'clsx';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
 
@@ -22,12 +22,16 @@ type SupportTableRow = {
 const SupportTable = () => {
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [isAnswered, setIsAnswered] = useState(false);
   const searchParams = useSearchParams();
-  let page = searchParams.get('page') ? parseInt(searchParams.get('page') as string) : 1;
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const isAnswered = searchParams?.get('archived') === '1';
+  const rawPage = searchParams?.get('page');
+  let page = rawPage ? parseInt(rawPage, 10) : 1;
   page = !page || page < 1 ? 1 : page;
 
-  const query = searchParams.get('query') || '';
+  const query = searchParams?.get('query') || '';
 
   const { data: ticketsData } = useGetSupportTicketsQuery({
     q: query,
@@ -86,15 +90,29 @@ const SupportTable = () => {
   };
 
   const handleCheckboxChange = () => {
-    setIsAnswered((prev) => !prev);
+    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    if (isAnswered) {
+      params.delete('archived');
+    } else {
+      params.set('archived', '1');
+    }
+    params.set('page', '1');
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
   };
 
   return (
     <div>
       <div className="flex gap-4">
-        <label className={clsx('mb-2 flex w-fit items-center gap-2')}>
+        <label className={clsx('mb-2 flex w-fit cursor-pointer items-center gap-2 select-none')}>
           Архівовані
-          <input type="checkbox" name="role" onChange={() => handleCheckboxChange()} />
+          <input
+            type="checkbox"
+            name="archived"
+            checked={isAnswered}
+            onChange={handleCheckboxChange}
+            className="h-4 w-4 cursor-pointer rounded border-gray-300"
+          />
         </label>
       </div>
 

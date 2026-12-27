@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useState, useMemo, useCallback } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   useGetCategoriesQuery,
   useReorderCategoriesMutation,
 } from '@/lib/appState/api/categoriesApi';
 import { Category } from '@/lib/types';
-import { GripVertical } from 'lucide-react';
+import { GripVertical, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 
 interface CategoryNode extends Category {
@@ -55,6 +56,7 @@ interface NodeProps {
   onMove: (id: number, parentId: number | null, index: number) => void;
   setDraggingId: (id: number | null) => void;
   setDraggingPath: (path: string | null) => void;
+  searchQuery: string;
 }
 
 const CategoryTreeNode = ({
@@ -64,8 +66,11 @@ const CategoryTreeNode = ({
   onMove,
   setDraggingId,
   setDraggingPath,
+  searchQuery,
 }: NodeProps) => {
   const [isOverSelf, setIsOverSelf] = useState(false);
+  const isFiltered = Boolean(searchQuery);
+  const isMatch = isFiltered && node.name.toLowerCase().includes(searchQuery.toLowerCase());
 
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData('text/plain', String(node.id));
@@ -113,21 +118,27 @@ const CategoryTreeNode = ({
   return (
     <div className="flex w-full flex-col gap-1 font-sans">
       <div
-        draggable
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
+        draggable={!isFiltered}
+        onDragStart={isFiltered ? undefined : handleDragStart}
+        onDragEnd={isFiltered ? undefined : handleDragEnd}
+        onDragOver={isFiltered ? undefined : handleDragOver}
+        onDragLeave={isFiltered ? undefined : handleDragLeave}
+        onDrop={isFiltered ? undefined : handleDrop}
         className={`flex w-full items-center gap-3 rounded-xl border p-3.5 transition-all select-none ${
           draggingId === node.id
             ? 'scale-[0.98] border-dashed border-neutral-200 bg-neutral-50 opacity-40'
             : isOverSelf
               ? 'scale-[1.01] border-2 border-dashed border-amber-400 bg-amber-50 shadow-md shadow-amber-100'
-              : 'cursor-grab border-neutral-200 bg-white shadow-sm hover:border-neutral-300 hover:shadow-md active:cursor-grabbing'
+              : isMatch
+                ? 'border-amber-400 bg-amber-50/70 shadow-sm ring-1 ring-amber-300'
+                : isFiltered
+                  ? 'border-neutral-200 bg-white opacity-75'
+                  : 'cursor-grab border-neutral-200 bg-white shadow-sm hover:border-neutral-300 hover:shadow-md active:cursor-grabbing'
         }`}
       >
-        <GripVertical className="h-4 w-4 shrink-0 text-neutral-400" />
+        <GripVertical
+          className={`h-4 w-4 shrink-0 ${isFiltered ? 'text-neutral-300' : 'text-neutral-400'}`}
+        />
         <div className="flex flex-col">
           <span className="text-sm font-bold text-neutral-800">{node.name}</span>
           {node.parentId && (
@@ -138,6 +149,11 @@ const CategoryTreeNode = ({
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          {isMatch && (
+            <span className="rounded-md border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-amber-800 uppercase">
+              Збіг
+            </span>
+          )}
           <span
             className={`rounded-md border px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
               node.showInMenu
@@ -154,13 +170,15 @@ const CategoryTreeNode = ({
         <div className="mt-1.5 ml-5 flex w-full max-w-[calc(100%-20px)] flex-col gap-1 border-l border-neutral-200 pl-6">
           {node.children.map((child, index) => (
             <React.Fragment key={child.id}>
-              <DropLine
-                parentId={node.id}
-                index={index}
-                onMove={onMove}
-                draggingId={draggingId}
-                draggingPath={draggingPath}
-              />
+              {!isFiltered && (
+                <DropLine
+                  parentId={node.id}
+                  index={index}
+                  onMove={onMove}
+                  draggingId={draggingId}
+                  draggingPath={draggingPath}
+                />
+              )}
               <CategoryTreeNode
                 node={child}
                 draggingId={draggingId}
@@ -168,8 +186,9 @@ const CategoryTreeNode = ({
                 onMove={onMove}
                 setDraggingId={setDraggingId}
                 setDraggingPath={setDraggingPath}
+                searchQuery={searchQuery}
               />
-              {index === node.children.length - 1 && (
+              {!isFiltered && index === node.children.length - 1 && (
                 <DropLine
                   parentId={node.id}
                   index={index + 1}
@@ -187,6 +206,11 @@ const CategoryTreeNode = ({
 };
 
 const CategorySortView = () => {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchQuery = searchParams?.get('query')?.trim() || '';
+
   const { data: rawCategories } = useGetCategoriesQuery('');
   const [reorderCategory] = useReorderCategoriesMutation();
   const categoriesList = useMemo(() => rawCategories || [], [rawCategories]);
@@ -223,6 +247,36 @@ const CategorySortView = () => {
 
     return roots;
   }, [categoriesList]);
+
+  const { visibleTree, matchCount } = useMemo(() => {
+    if (!searchQuery) {
+      return { visibleTree: categoryTree, matchCount: 0 };
+    }
+    const lowerQuery = searchQuery.toLowerCase();
+    let count = 0;
+
+    const filterNodes = (nodes: CategoryNode[]): CategoryNode[] => {
+      const result: CategoryNode[] = [];
+      for (const node of nodes) {
+        const filteredChildren = filterNodes(node.children);
+        const selfMatches = node.name.toLowerCase().includes(lowerQuery);
+        if (selfMatches) count++;
+        if (selfMatches || filteredChildren.length > 0) {
+          result.push({ ...node, children: filteredChildren });
+        }
+      }
+      return result;
+    };
+
+    return { visibleTree: filterNodes(categoryTree), matchCount: count };
+  }, [categoryTree, searchQuery]);
+
+  const handleClearSearch = () => {
+    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    params.delete('query');
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname);
+  };
 
   const handleMove = useCallback(
     (id: number, parentId: number | null, targetIndex: number) => {
@@ -267,36 +321,62 @@ const CategorySortView = () => {
         </p>
       </div>
 
-      <div className="flex w-full flex-col gap-1">
-        {categoryTree.map((root, index) => (
-          <React.Fragment key={root.id}>
-            <DropLine
-              parentId={null}
-              index={index}
-              onMove={handleMove}
-              draggingId={draggingId}
-              draggingPath={draggingPath}
-            />
-            <CategoryTreeNode
-              node={root}
-              draggingId={draggingId}
-              draggingPath={draggingPath}
-              onMove={handleMove}
-              setDraggingId={setDraggingId}
-              setDraggingPath={setDraggingPath}
-            />
-            {index === categoryTree.length - 1 && (
-              <DropLine
-                parentId={null}
-                index={index + 1}
-                onMove={handleMove}
+      {searchQuery && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          <span>
+            Фільтр за запитом <strong>«{searchQuery}»</strong>: знайдено збігів —{' '}
+            <strong>{matchCount}</strong>. Для перетягування очистіть пошук.
+          </span>
+          <button
+            type="button"
+            onClick={handleClearSearch}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+          >
+            <X className="h-3.5 w-3.5" />
+            Скинути пошук
+          </button>
+        </div>
+      )}
+
+      {visibleTree.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-8 text-center text-sm text-neutral-500">
+          Категорій за запитом «{searchQuery}» не знайдено
+        </div>
+      ) : (
+        <div className="flex w-full flex-col gap-1">
+          {visibleTree.map((root, index) => (
+            <React.Fragment key={root.id}>
+              {!searchQuery && (
+                <DropLine
+                  parentId={null}
+                  index={index}
+                  onMove={handleMove}
+                  draggingId={draggingId}
+                  draggingPath={draggingPath}
+                />
+              )}
+              <CategoryTreeNode
+                node={root}
                 draggingId={draggingId}
                 draggingPath={draggingPath}
+                onMove={handleMove}
+                setDraggingId={setDraggingId}
+                setDraggingPath={setDraggingPath}
+                searchQuery={searchQuery}
               />
-            )}
-          </React.Fragment>
-        ))}
-      </div>
+              {!searchQuery && index === visibleTree.length - 1 && (
+                <DropLine
+                  parentId={null}
+                  index={index + 1}
+                  onMove={handleMove}
+                  draggingId={draggingId}
+                  draggingPath={draggingPath}
+                />
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

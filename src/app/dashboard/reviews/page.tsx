@@ -3,25 +3,27 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Star, CheckCircle, Trash2, Eye, EyeOff, Search, Loader2, X } from 'lucide-react';
+import { Star, CheckCircle, Trash2, Eye, EyeOff, Loader2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { fetchAdminReviews, deleteReview, toggleApproveReview } from '@/lib/api/reviews';
 import { Review } from '@/lib/types';
+import SearchBar from '@/app/ui/search';
+import ConfirmModal from '@/app/ui/modals/ConfirmModal';
 
 export default function ReviewsDashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const pageParam = Number(searchParams?.get('page')) || 1;
-  const searchParam = searchParams?.get('search') || '';
+  const searchParam = searchParams?.get('query') || '';
   const ratingParam = searchParams?.get('rating') ? Number(searchParams?.get('rating')) : undefined;
 
   const [reviews, setReviews] = useState<Review[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [searchInput, setSearchInput] = useState<string>(searchParam);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
 
   const loadAdminReviews = useCallback(async () => {
@@ -60,11 +62,6 @@ export default function ReviewsDashboardPage() {
     router.push(`/dashboard/reviews?${params.toString()}`);
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    updateFilters({ search: searchInput, page: 1 });
-  };
-
   const handleToggleApprove = async (id: number) => {
     try {
       const updated = await toggleApproveReview(id);
@@ -78,9 +75,9 @@ export default function ReviewsDashboardPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm('Ви дійсно бажаєте видалити цей відгук остаточно?')) return;
-
+  const handleConfirmDelete = async () => {
+    if (deleteTargetId === null) return;
+    const id = deleteTargetId;
     setDeletingId(id);
     try {
       await deleteReview(id);
@@ -115,16 +112,9 @@ export default function ReviewsDashboardPage() {
 
         {/* Search and Filters Form */}
         <div className="flex flex-wrap items-center gap-3">
-          <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Пошук по тексту, товару або автору..."
-              className="w-64 rounded-xl border border-neutral-300 bg-white py-2 pr-3 pl-9 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none md:w-80 md:text-sm"
-            />
-            <Search size={16} className="absolute left-3 text-neutral-400" />
-          </form>
+          <div className="w-72 md:w-96">
+            <SearchBar placeholder="Пошук по тексту, товару або автору..." variant="dashboard" />
+          </div>
 
           {/* Rating filter select */}
           <select
@@ -320,7 +310,7 @@ export default function ReviewsDashboardPage() {
                           {review.isApproved ? <EyeOff size={16} /> : <Eye size={16} />}
                         </button>
                         <button
-                          onClick={() => handleDelete(review.id)}
+                          onClick={() => setDeleteTargetId(review.id)}
                           disabled={deletingId === review.id}
                           className="rounded-lg bg-rose-50 p-2 text-rose-600 transition-colors hover:bg-rose-100 disabled:opacity-50"
                           title="Видалити відгук"
@@ -378,6 +368,17 @@ export default function ReviewsDashboardPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={deleteTargetId !== null}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={handleConfirmDelete}
+        type="danger"
+        title="Видалення відгуку"
+        message="Ви дійсно бажаєте видалити цей відгук остаточно? Цю дію неможливо скасувати."
+        confirmText="Видалити"
+        cancelText="Скасувати"
+      />
     </div>
   );
 }

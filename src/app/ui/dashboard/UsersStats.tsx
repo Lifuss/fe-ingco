@@ -12,8 +12,8 @@ const UsersStats = () => {
   const router = useRouter();
   const pathname = usePathname();
 
-  const activeTab = searchParams.get('tab') || 'all';
-  const activeVerified = searchParams.get('verified') || 'all';
+  const activeTab = searchParams?.get('tab') || 'all';
+  const activeVerified = searchParams?.get('verified') || 'all';
 
   const updateFilters = (tab: string, verified: string) => {
     const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
@@ -61,7 +61,7 @@ const UsersStats = () => {
       icon: <ShieldAlert className="h-6 w-6 text-red-600" />,
       iconBg: 'bg-red-50',
       borderActive: 'border-red-500 shadow-red-100',
-      active: activeVerified === 'unverified',
+      active: activeVerified === 'unverified' && activeTab === 'all',
       hasAlert: (usersStats?.notVerified || 0) > 0,
       onClick: () => updateFilters('all', 'unverified'),
     },

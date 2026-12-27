@@ -28,11 +28,12 @@ const UserTable = () => {
   const pathname = usePathname();
 
   // Read filters from URL search params for bookmarkable state
-  const activeTab = searchParams.get('tab') || 'all';
-  const activeVerified = searchParams.get('verified') || 'all';
-  const query = searchParams.get('query') || '';
+  const activeTab = searchParams?.get('tab') || 'all';
+  const activeVerified = searchParams?.get('verified') || 'all';
+  const query = searchParams?.get('query') || '';
 
-  let page = searchParams.get('page') ? parseInt(searchParams.get('page') as string) : 1;
+  const rawPage = searchParams?.get('page');
+  let page = rawPage ? parseInt(rawPage, 10) : 1;
   page = !page || page < 1 ? 1 : page;
 
   // Map filters to backend service query params
@@ -54,9 +55,12 @@ const UserTable = () => {
       isDeleted = 'only';
     }
 
-    if (activeVerified === 'verified') {
+    const effectiveVerified =
+      activeTab === 'admins' || activeTab === 'deleted' ? 'all' : activeVerified;
+
+    if (effectiveVerified === 'verified') {
       isUserVerified = true;
-    } else if (activeVerified === 'unverified') {
+    } else if (effectiveVerified === 'unverified') {
       isUserVerified = false;
     }
 
@@ -167,6 +171,9 @@ const UserTable = () => {
     const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
     params.set('tab', tabId);
     params.set('page', '1');
+    if (tabId === 'admins' || tabId === 'deleted') {
+      params.delete('verified');
+    }
     router.push(`${pathname}?${params.toString()}`);
   };
 
