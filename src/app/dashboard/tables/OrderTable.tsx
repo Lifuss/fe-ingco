@@ -228,7 +228,17 @@ const OrderTable = ({ isRetail = false }: { isRetail: boolean }) => {
         header: 'Номер',
         accessorKey: 'numberCol',
         cell: ({ row }) => (
-          <span className="font-bold text-neutral-900">№ {row.original.numberCol}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openModal(row.original.numberCol);
+            }}
+            title="Детальніше"
+            className="cursor-pointer font-bold text-neutral-900 transition-colors hover:text-blue-600 hover:underline focus-visible:text-blue-600 focus-visible:underline focus-visible:outline-none"
+          >
+            № {row.original.numberCol}
+          </button>
         ),
       },
       {
