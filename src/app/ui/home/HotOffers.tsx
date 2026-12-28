@@ -21,9 +21,10 @@ import { CATEGORY_IDS } from '@/lib/constants';
 
 interface HotOffersProps {
   products: Product[];
+  saleProducts?: Product[];
 }
 
-export default function HotOffers({ products }: HotOffersProps) {
+export default function HotOffers({ products, saleProducts = [] }: HotOffersProps) {
   const [activeTab, setActiveTab] = useState<'popular' | 'p20s' | 'sets'>('popular');
   const dispatch = useAppDispatch();
   const authState = useAppSelector((state) => state.persistedAuthReducer);
@@ -48,12 +49,37 @@ export default function HotOffers({ products }: HotOffersProps) {
   const sliderRef = useRef<Slider | null>(null);
   const sliderContainerRef = useRef<HTMLDivElement | null>(null);
 
+  // Merge showcase and sale products without duplicates (preserving curated sort order first)
+  const mergedProducts = React.useMemo(() => {
+    const seen = new Set<number>();
+    const combined: Product[] = [];
+    for (const p of [...products, ...saleProducts]) {
+      if (!seen.has(p.id)) {
+        seen.add(p.id);
+        combined.push(p);
+      }
+    }
+    return combined;
+  }, [products, saleProducts]);
+
   // Dynamic filter lists
-  const popularOffers = products
-    .filter((p) => isProductOnSale(p) || p.countInStock > 50)
+  const realSaleOffers = mergedProducts
+    .filter((p) => isProductOnSale(p) && p.countInStock > 0)
     .slice(0, 10);
 
-  const p20sOffers = products
+  // Fallback to in-stock products only if there are no active promotions at all (never fake a discount)
+  const popularOffers =
+    realSaleOffers.length > 0
+      ? realSaleOffers
+      : products.filter((p) => p.countInStock > 0).slice(0, 10);
+
+  const prioritizeInStockAndSale = (a: Product, b: Product) => {
+    const stockDiff = Number(b.countInStock > 0) - Number(a.countInStock > 0);
+    if (stockDiff !== 0) return stockDiff;
+    return Number(isProductOnSale(b)) - Number(isProductOnSale(a));
+  };
+
+  const p20sOffers = mergedProducts
     .filter((p) => {
       const catId = p.category?.id ? String(p.category.id) : '';
       const name = p.name.toLowerCase();
@@ -65,9 +91,10 @@ export default function HotOffers({ products }: HotOffersProps) {
         name.includes('зарядн')
       );
     })
+    .sort(prioritizeInStockAndSale)
     .slice(0, 10);
 
-  const setsOffers = products
+  const setsOffers = mergedProducts
     .filter((p) => {
       const name = p.name.toLowerCase();
       const art = p.article.trim().toUpperCase();
@@ -78,6 +105,7 @@ export default function HotOffers({ products }: HotOffersProps) {
         art.startsWith('HK')
       );
     })
+    .sort(prioritizeInStockAndSale)
     .slice(0, 10);
 
   const getActiveProducts = () => {
@@ -170,7 +198,7 @@ export default function HotOffers({ products }: HotOffersProps) {
                 : 'border border-[#E5E3DD] bg-white text-neutral-600 hover:bg-neutral-50'
             }`}
           >
-            Популярні товари
+            Акційні товари
           </button>
           <button
             onClick={() => setActiveTab('p20s')}
@@ -206,7 +234,6 @@ export default function HotOffers({ products }: HotOffersProps) {
               <div key={product.id} className="h-full px-2 py-3">
                 <HotOfferCard
                   product={product}
-                  activeTab={activeTab}
                   isFav={favoritesIdList.includes(product.id)}
                   onFavClick={handleFavoriteClick}
                   onCartClick={handleCartClick}
@@ -226,13 +253,12 @@ export default function HotOffers({ products }: HotOffersProps) {
 
 interface HotOfferCardProps {
   product: Product;
-  activeTab: 'popular' | 'p20s' | 'sets';
   isFav: boolean;
   onFavClick: (product: Product) => void;
   onCartClick: (product: Product) => void;
 }
 
-function HotOfferCard({ product, activeTab, isFav, onFavClick, onCartClick }: HotOfferCardProps) {
+function HotOfferCard({ product, isFav, onFavClick, onCartClick }: HotOfferCardProps) {
   const router = useRouter();
   const apiBaseUrl = process.env.NEXT_PUBLIC_API || 'https://api-ingco-service.win';
   const imageUrl = product.image
@@ -241,15 +267,9 @@ function HotOfferCard({ product, activeTab, isFav, onFavClick, onCartClick }: Ho
       : `${apiBaseUrl}${product.image}`
     : '/placeholder.webp';
 
-  let isSale = isProductOnSale(product);
-  let price = getEffectiveRetailPrice(product);
-  let originalPrice = isSale ? product.priceRetailRecommendation : null;
-
-  if (!isSale && activeTab === 'popular' && product.priceRetailRecommendation > 100) {
-    isSale = true;
-    originalPrice = product.priceRetailRecommendation;
-    price = Math.round(product.priceRetailRecommendation * 0.85); // 15% off
-  }
+  const isSale = isProductOnSale(product);
+  const price = getEffectiveRetailPrice(product);
+  const originalPrice = isSale ? product.priceRetailRecommendation : null;
 
   const isStandart =
     product.article.toUpperCase().startsWith('CDLI') &&
