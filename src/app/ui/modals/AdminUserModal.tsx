@@ -371,7 +371,7 @@ const AdminUserModal = ({ isOpen, closeModal, user }: AdminUserModalProps) => {
                         htmlFor="isVerified"
                         className="cursor-pointer text-sm font-semibold text-neutral-700"
                       >
-                        {isVerified ? 'Верифікований ✅' : 'Неверифікований ❌'}
+                        {isVerified ? 'Верифікований' : 'Неверифікований'}
                       </label>
                     </div>
                   </div>
@@ -398,7 +398,7 @@ const AdminUserModal = ({ isOpen, closeModal, user }: AdminUserModalProps) => {
                         htmlFor="isB2B"
                         className="cursor-pointer text-sm font-semibold text-neutral-700"
                       >
-                        {isB2B ? 'B2B (Гурт) 🏢' : 'B2C (Роздріб) 👤'}
+                        {isB2B ? 'B2B (Гурт)' : 'B2C (Роздріб)'}
                       </label>
                     </div>
                   </div>

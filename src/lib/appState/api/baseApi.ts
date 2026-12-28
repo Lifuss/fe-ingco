@@ -52,6 +52,8 @@ export const baseApi = createApi({
     'SyncLog',
     'SystemSetting',
     'FeedsStatus',
+    'Attribute',
+    'Review',
   ],
   endpoints: () => ({}), // Endpoints injected via code-splitting in separate files
 });

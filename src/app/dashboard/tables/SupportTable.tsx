@@ -4,6 +4,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ColumnDef } from '@tanstack/react-table';
+import clsx from 'clsx';
 import { RotateCcw } from 'lucide-react';
 import Pagination, { parsePaginationLimit } from '@/app/ui/Pagination';
 import CrmDataTable from '@/app/ui/dashboard/CrmDataTable';
@@ -11,14 +12,17 @@ import StatusBadge from '@/app/ui/dashboard/StatusBadge';
 import SupportTicketModal from '@/app/ui/modals/SupportTicketModal';
 import { useGetSupportTicketsQuery } from '@/lib/appState/api/dashboardApi';
 import { SupportTicket } from '@/lib/types';
+import { formatDateTime } from '@/lib/utils';
 
 type SupportTableRow = {
-  numberCol: number;
-  emailCol: string;
-  nameCol: string;
-  isAnswered: boolean;
-  activeDateCol: string;
   ticketId: number;
+  numberCol: number;
+  nameCol: string;
+  phoneCol: string;
+  emailCol: string;
+  messageCol: string;
+  isAnswered: boolean;
+  dateCol: string;
 };
 
 const SupportTable = () => {
@@ -68,12 +72,14 @@ const SupportTable = () => {
   const data = useMemo<SupportTableRow[]>(
     () =>
       supportTickets.map((ticket) => ({
-        numberCol: ticket.ticketNumber,
-        emailCol: ticket.email,
-        nameCol: ticket.name,
-        isAnswered: ticket.isAnswered,
-        activeDateCol: new Date(ticket.updatedAt).toLocaleDateString('uk-UA'),
         ticketId: ticket.id,
+        numberCol: ticket.ticketNumber,
+        nameCol: ticket.name?.trim() || '—',
+        phoneCol: ticket.phone?.trim() || '',
+        emailCol: ticket.email?.trim() || '—',
+        messageCol: ticket.message?.trim() || '—',
+        isAnswered: ticket.isAnswered,
+        dateCol: formatDateTime(ticket.createdAt || ticket.updatedAt),
       })),
     [supportTickets],
   );
@@ -83,7 +89,7 @@ const SupportTable = () => {
       {
         header: 'Номер',
         accessorKey: 'numberCol',
-        meta: { align: 'left', widthClass: 'w-[120px] whitespace-nowrap' },
+        meta: { align: 'left', widthClass: 'w-[100px] whitespace-nowrap' },
         cell: ({ row }) => (
           <span className="font-bold text-neutral-900 tabular-nums">
             № {row.original.numberCol}
@@ -91,19 +97,54 @@ const SupportTable = () => {
         ),
       },
       {
-        header: 'E-mail',
-        accessorKey: 'emailCol',
-        meta: { align: 'left', widthClass: 'w-[28%]', truncate: true },
+        header: "Ім'я",
+        accessorKey: 'nameCol',
+        meta: { align: 'left', widthClass: 'min-w-[140px] max-w-[200px]', truncate: true },
         cell: ({ row }) => (
-          <span className="font-medium text-neutral-800">{row.original.emailCol}</span>
+          <span className="font-semibold text-neutral-800" title={row.original.nameCol}>
+            {row.original.nameCol}
+          </span>
         ),
       },
       {
-        header: "Ім'я",
-        accessorKey: 'nameCol',
-        meta: { align: 'left', widthClass: 'w-[30%]', truncate: true },
+        header: 'Телефон',
+        accessorKey: 'phoneCol',
+        meta: { align: 'left', widthClass: 'w-[150px] whitespace-nowrap' },
+        cell: ({ row }) => {
+          const phone = row.original.phoneCol;
+          if (!phone) {
+            return <span className="text-neutral-400">—</span>;
+          }
+          const href = `tel:${phone.replace(/[^\d+]/g, '')}`;
+          return (
+            <a
+              href={href}
+              onClick={(e) => e.stopPropagation()}
+              className="font-medium text-blue-600 tabular-nums transition-colors hover:text-blue-700 hover:underline"
+            >
+              {phone}
+            </a>
+          );
+        },
+      },
+      {
+        header: 'E-mail',
+        accessorKey: 'emailCol',
+        meta: { align: 'left', widthClass: 'min-w-[170px] max-w-[220px]', truncate: true },
         cell: ({ row }) => (
-          <span className="font-medium text-neutral-700">{row.original.nameCol}</span>
+          <span className="font-medium text-neutral-700" title={row.original.emailCol}>
+            {row.original.emailCol}
+          </span>
+        ),
+      },
+      {
+        header: 'Повідомлення',
+        accessorKey: 'messageCol',
+        meta: { align: 'left', widthClass: 'min-w-[220px] max-w-[340px]' },
+        cell: ({ row }) => (
+          <p className="line-clamp-2 text-xs leading-relaxed text-neutral-600">
+            {row.original.messageCol}
+          </p>
         ),
       },
       {
@@ -112,17 +153,17 @@ const SupportTable = () => {
         meta: { align: 'center', widthClass: 'w-[140px]' },
         cell: ({ row }) => (
           <StatusBadge variant={row.original.isAnswered ? 'success' : 'warning'}>
-            {row.original.isAnswered ? 'Опрацьовано' : 'Нове'}
+            {row.original.isAnswered ? 'Опрацьовано' : 'Очікує'}
           </StatusBadge>
         ),
       },
       {
         header: 'Дата',
-        accessorKey: 'activeDateCol',
-        meta: { align: 'right', widthClass: 'w-[140px] whitespace-nowrap' },
+        accessorKey: 'dateCol',
+        meta: { align: 'right', widthClass: 'w-[150px] whitespace-nowrap' },
         cell: ({ row }) => (
-          <span className="font-semibold text-neutral-500 tabular-nums">
-            {row.original.activeDateCol}
+          <span className="text-xs font-semibold text-neutral-500 tabular-nums">
+            {row.original.dateCol}
           </span>
         ),
       },
@@ -131,7 +172,7 @@ const SupportTable = () => {
   );
 
   const openModal = (ticketId: number) => {
-    const ticket = supportTickets.find((ticket) => ticket.id === ticketId) ?? null;
+    const ticket = supportTickets.find((item) => item.id === ticketId) ?? null;
     setSelectedTicket(ticket);
     setIsOpen(true);
   };
@@ -142,12 +183,12 @@ const SupportTable = () => {
     openModal(targetRow.ticketId);
   };
 
-  const handleCheckboxChange = () => {
+  const handleTabChange = (archived: boolean) => {
     const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
-    if (isAnswered) {
-      params.delete('archived');
-    } else {
+    if (archived) {
       params.set('archived', '1');
+    } else {
+      params.delete('archived');
     }
     params.set('page', '1');
     const qs = params.toString();
@@ -156,23 +197,40 @@ const SupportTable = () => {
 
   return (
     <div className="w-full">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 shadow-xs transition-colors select-none hover:border-neutral-300 hover:bg-neutral-50">
-          <input
-            type="checkbox"
-            name="archived"
-            checked={isAnswered}
-            onChange={handleCheckboxChange}
-            className="h-4 w-4 cursor-pointer rounded border-neutral-300 text-blue-600 focus:ring-blue-500"
-          />
-          Показати архівовані
-        </label>
+      {/* URL-bound Status Tabs */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200">
+        <div className="flex flex-wrap gap-1 text-sm font-semibold select-none">
+          <button
+            type="button"
+            onClick={() => handleTabChange(false)}
+            className={clsx(
+              '-mb-px cursor-pointer border-b-2 px-4 py-2.5 transition-all duration-150',
+              !isAnswered
+                ? 'border-blue-600 font-bold text-blue-600'
+                : 'border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-700',
+            )}
+          >
+            Активні
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange(true)}
+            className={clsx(
+              '-mb-px cursor-pointer border-b-2 px-4 py-2.5 transition-all duration-150',
+              isAnswered
+                ? 'border-blue-600 font-bold text-blue-600'
+                : 'border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-700',
+            )}
+          >
+            Архівовані
+          </button>
+        </div>
 
         {hasActiveFilters && (
           <button
             type="button"
             onClick={handleResetFilters}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-600 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900"
+            className="mb-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-600 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900"
           >
             <RotateCcw size={13} />
             Скинути фільтри
@@ -196,6 +254,7 @@ const SupportTable = () => {
             : 'Активних звернень ще немає'
         }
         onRowClick={handleRowClick}
+        getRowId={(row) => String(row.ticketId)}
         scrollTrigger={page}
       />
 

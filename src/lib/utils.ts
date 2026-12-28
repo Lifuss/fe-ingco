@@ -333,3 +333,16 @@ export function extractNovaPoshtaAddress(form: HTMLFormElement): string | null {
 
   return `${city}, ${warehouse}`;
 }
+
+export function formatDateTime(dateInput?: string | Date | null): string {
+  if (!dateInput) return '—';
+  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('uk-UA', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

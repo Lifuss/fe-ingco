@@ -1,17 +1,22 @@
 'use no memo';
 'use client';
 
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ColumnDef } from '@tanstack/react-table';
 import { Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import Pagination, { parsePaginationLimit } from '@/app/ui/Pagination';
 import CrmDataTable from '@/app/ui/dashboard/CrmDataTable';
 import StatusBadge from '@/app/ui/dashboard/StatusBadge';
 import { AttributeModalEdit } from '@/app/ui/modals/AttributeModal';
 import ConfirmModal from '@/app/ui/modals/ConfirmModal';
 import AttributeUsageModal, { UsedProduct } from '@/app/ui/modals/AttributeUsageModal';
-import { apiIngco } from '@/lib/appState/user/operation';
+import {
+  AttributeDeleteErrorData,
+  useDeleteAttributeMutation,
+  useGetAttributesQuery,
+} from '@/lib/appState/api/attributesApi';
 import { ProductAttribute } from '@/lib/types';
 
 type AttributeTableRow = {
@@ -25,20 +30,28 @@ type AttributeTableRow = {
   deleteCol: number;
 };
 
-interface AttributesTableProps {
-  refreshTrigger: number;
-  onRefresh: () => void;
-  query?: string;
-}
+export type AttributeModeFilter = 'all' | 'multiple' | 'single';
 
-const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTableProps) => {
+const AttributesTable = () => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [attributes, setAttributes] = useState<ProductAttribute[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isError, setIsError] = useState(false);
+  const query = searchParams?.get('query') || '';
+  const rawMode = searchParams?.get('mode');
+  const mode: AttributeModeFilter =
+    rawMode === 'multiple' || rawMode === 'single' ? rawMode : 'all';
+
+  const rawPage = searchParams?.get('page');
+  let page = rawPage ? parseInt(rawPage, 10) : 1;
+  page = !page || page < 1 ? 1 : page;
+  const limit = parsePaginationLimit(searchParams?.get('limit') ?? null, 20);
+
+  const { data: rawAttributes, isLoading, isFetching, isError, refetch } = useGetAttributesQuery();
+  const [deleteAttribute] = useDeleteAttributeMutation();
+
+  const attributes = useMemo(() => rawAttributes ?? [], [rawAttributes]);
+
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedAttribute, setSelectedAttribute] = useState<ProductAttribute | null>(null);
   const [deleteConfirmAttr, setDeleteConfirmAttr] = useState<{ id: number; name: string } | null>(
@@ -50,60 +63,36 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
     products: UsedProduct[];
   } | null>(null);
 
-  const fetchAttributes = useCallback(() => {
-    Promise.resolve().then(() => {
-      setLoading(true);
-      setIsError(false);
-    });
-    apiIngco
-      .get('/attributes')
-      .then((res) => {
-        if (Array.isArray(res.data)) {
-          setAttributes(res.data);
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to fetch attributes:', err);
-        setIsError(true);
-        toast.error('Не вдалося завантажити список характеристик');
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    fetchAttributes();
-  }, [refreshTrigger, fetchAttributes]);
-
   const handleResetFilters = useCallback(() => {
     const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
     params.delete('query');
+    params.delete('mode');
+    params.delete('page');
     const qs = params.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
   }, [pathname, router, searchParams]);
 
   const executeDelete = useCallback(
-    (id: number, name: string) => {
-      apiIngco
-        .delete(`/attributes/${id}`)
-        .then(() => {
-          toast.success(`Характеристику "${name}" видалено`);
-          onRefresh();
-        })
-        .catch((err) => {
-          const data = err.response?.data;
-          if (data && Array.isArray(data.products) && data.products.length > 0) {
-            setUsageModalData({
-              attributeName: data.attributeName || name,
-              usageCount: data.usageCount || data.products.length,
-              products: data.products,
-            });
-          } else {
-            const msg = data?.message || 'Помилка видалення характеристики';
-            toast.error(typeof msg === 'string' ? msg : JSON.stringify(msg));
-          }
-        });
+    async (id: number, name: string) => {
+      try {
+        await deleteAttribute(id).unwrap();
+        toast.success(`Характеристику "${name}" видалено`);
+      } catch (err) {
+        const errorObj = err as { data?: AttributeDeleteErrorData; message?: string };
+        const data = errorObj?.data;
+        if (data && Array.isArray(data.products) && data.products.length > 0) {
+          setUsageModalData({
+            attributeName: data.attributeName || name,
+            usageCount: data.usageCount || data.products.length,
+            products: data.products,
+          });
+        } else {
+          const msg = data?.message || errorObj?.message || 'Помилка видалення характеристики';
+          toast.error(typeof msg === 'string' ? msg : 'Помилка видалення характеристики');
+        }
+      }
     },
-    [onRefresh],
+    [deleteAttribute],
   );
 
   const openEditModal = useCallback((attr: ProductAttribute) => {
@@ -111,28 +100,37 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
     setIsEditOpen(true);
   }, []);
 
-  const hasActiveFilters = Boolean(query);
+  const hasActiveFilters = Boolean(query || mode !== 'all');
 
-  const data = useMemo<AttributeTableRow[]>(
-    () =>
-      attributes
-        .filter((attr) => {
-          if (!query) return true;
-          const q = query.toLowerCase();
-          return attr.name.toLowerCase().includes(q) || attr.code.toLowerCase().includes(q);
-        })
-        .map((attr) => ({
-          id: attr.id,
-          codeCol: attr.code,
-          nameCol: attr.name,
-          unitCol: attr.unit || '—',
-          isMultipleCol: !!attr.isMultiple,
-          optionsCol: attr.options || [],
-          editCol: attr.id,
-          deleteCol: attr.id,
-        })),
-    [attributes, query],
-  );
+  const filteredAttributes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return attributes.filter((attr) => {
+      if (mode === 'multiple' && !attr.isMultiple) return false;
+      if (mode === 'single' && attr.isMultiple) return false;
+      if (q) {
+        return attr.name.toLowerCase().includes(q) || attr.code.toLowerCase().includes(q);
+      }
+      return true;
+    });
+  }, [attributes, mode, query]);
+
+  const totalItems = filteredAttributes.length;
+  const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / limit);
+  const safePage = totalPages > 0 ? Math.min(page, totalPages) : 1;
+
+  const data = useMemo<AttributeTableRow[]>(() => {
+    const start = (safePage - 1) * limit;
+    return filteredAttributes.slice(start, start + limit).map((attr) => ({
+      id: attr.id,
+      codeCol: attr.code,
+      nameCol: attr.name,
+      unitCol: attr.unit || '—',
+      isMultipleCol: Boolean(attr.isMultiple),
+      optionsCol: attr.options || [],
+      editCol: attr.id,
+      deleteCol: attr.id,
+    }));
+  }, [filteredAttributes, limit, safePage]);
 
   const columns = useMemo<ColumnDef<AttributeTableRow>[]>(
     () => [
@@ -254,24 +252,35 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
       <CrmDataTable
         columns={columns}
         data={data}
-        isLoading={loading && attributes.length === 0}
-        isFetching={loading && attributes.length > 0}
+        isLoading={isLoading && attributes.length === 0}
+        isFetching={isFetching && attributes.length > 0}
         isError={isError}
         errorMessage="Не вдалося завантажити список характеристик. Спробуйте ще раз."
-        onRetry={fetchAttributes}
+        onRetry={() => refetch()}
         hasActiveFilters={hasActiveFilters}
         onResetFilters={handleResetFilters}
         emptyTitle={
           hasActiveFilters ? 'Характеристик за вашим запитом не знайдено' : 'Характеристик ще немає'
         }
+        getRowId={(row) => String(row.id)}
+        scrollTrigger={safePage}
       />
+
+      <div className="mt-5 w-full">
+        <Pagination
+          totalPages={totalPages}
+          totalItems={totalItems}
+          currentLimit={limit}
+          showLimitSelector
+        />
+      </div>
 
       <AttributeModalEdit
         isOpen={isEditOpen}
         closeModal={() => setIsEditOpen(false)}
         defaultValue={selectedAttribute}
-        onSuccess={onRefresh}
       />
+
       <ConfirmModal
         isOpen={!!deleteConfirmAttr}
         onClose={() => setDeleteConfirmAttr(null)}
@@ -284,6 +293,7 @@ const AttributesTable = ({ refreshTrigger, onRefresh, query = '' }: AttributesTa
         cancelText="Скасувати"
         type="danger"
       />
+
       {usageModalData && (
         <AttributeUsageModal
           isOpen={!!usageModalData}

@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { type ColumnDef } from '@tanstack/react-table';
 import clsx from 'clsx';
-import { RotateCcw } from 'lucide-react';
+import { Pencil, RotateCcw } from 'lucide-react';
 import Pagination, { parsePaginationLimit } from '@/app/ui/Pagination';
 import CrmDataTable from '@/app/ui/dashboard/CrmDataTable';
 import StatusBadge from '@/app/ui/dashboard/StatusBadge';
@@ -14,8 +14,12 @@ import { useGetUsersQuery } from '@/lib/appState/api/dashboardApi';
 import { User } from '@/lib/types';
 
 type UserTableRow = {
+  id: number;
   emailCol: string;
   loginCol: string;
+  fullNameCol: string;
+  phoneCol: string;
+  roleCol: string;
   activeDateCol: string;
   verificationStatusCol: boolean;
   isB2bCol: boolean;
@@ -101,50 +105,125 @@ const UserTable = () => {
     router.push(qs ? `${pathname}?${qs}` : pathname);
   }, [pathname, router, searchParams]);
 
+  const openModalById = useCallback(
+    (userId: number) => {
+      const user = users.find((u) => u.id === userId) ?? null;
+      setSelectedUser(user);
+      setIsOpen(true);
+    },
+    [users],
+  );
+
+  const closeModal = () => setIsOpen(false);
+
+  const handleRowClick = (targetRow: UserTableRow) => {
+    openModalById(targetRow.id);
+  };
+
   const data = useMemo<UserTableRow[]>(
     () =>
-      users.map((user) => ({
-        emailCol: user.email,
-        loginCol: user.login,
-        activeDateCol: new Date(user.updatedAt).toLocaleDateString('uk-UA'),
-        verificationStatusCol: user.isVerified,
-        isB2bCol: user.isB2B,
-      })),
+      users.map((user) => {
+        const fullName = [user.lastName, user.firstName, user.surName]
+          .map((part) => part?.trim())
+          .filter(Boolean)
+          .join(' ');
+        return {
+          id: user.id,
+          emailCol: user.email,
+          loginCol: user.login,
+          fullNameCol: fullName || '—',
+          phoneCol: user.phone?.trim() || '',
+          roleCol: (user.role || 'user').toLowerCase(),
+          activeDateCol: new Date(user.updatedAt).toLocaleDateString('uk-UA'),
+          verificationStatusCol: user.isVerified,
+          isB2bCol: user.isB2B,
+        };
+      }),
     [users],
   );
 
   const columns = useMemo<ColumnDef<UserTableRow>[]>(
     () => [
       {
+        header: 'ПІБ',
+        accessorKey: 'fullNameCol',
+        meta: { align: 'left', widthClass: 'min-w-[180px] max-w-[240px]', truncate: true },
+        cell: ({ row }) => (
+          <span
+            className={clsx(
+              'font-semibold',
+              row.original.fullNameCol === '—' ? 'text-neutral-400' : 'text-neutral-900',
+            )}
+            title={row.original.fullNameCol}
+          >
+            {row.original.fullNameCol}
+          </span>
+        ),
+      },
+      {
+        header: 'Телефон',
+        accessorKey: 'phoneCol',
+        meta: { align: 'left', widthClass: 'w-[150px] whitespace-nowrap' },
+        cell: ({ row }) => {
+          const phone = row.original.phoneCol;
+          if (!phone) {
+            return <span className="text-neutral-400">—</span>;
+          }
+          const href = `tel:${phone.replace(/[^\d+]/g, '')}`;
+          return (
+            <a
+              href={href}
+              onClick={(e) => e.stopPropagation()}
+              className="font-medium text-blue-600 tabular-nums transition-colors hover:text-blue-700 hover:underline"
+            >
+              {phone}
+            </a>
+          );
+        },
+      },
+      {
         header: 'E-mail',
         accessorKey: 'emailCol',
-        meta: { align: 'left', widthClass: 'min-w-[200px]' },
+        meta: { align: 'left', widthClass: 'min-w-[180px] max-w-[230px]', truncate: true },
         cell: ({ row }) => (
-          <span className="font-medium text-neutral-800">{row.original.emailCol}</span>
+          <span className="font-medium text-neutral-700" title={row.original.emailCol}>
+            {row.original.emailCol}
+          </span>
         ),
       },
       {
         header: 'Логін',
         accessorKey: 'loginCol',
-        meta: { align: 'left', widthClass: 'w-[180px]' },
+        meta: { align: 'left', widthClass: 'w-[140px]', truncate: true },
         cell: ({ row }) => (
           <span className="font-semibold text-neutral-700">{row.original.loginCol}</span>
         ),
       },
       {
-        header: 'Активність',
-        accessorKey: 'activeDateCol',
-        meta: { align: 'left', widthClass: 'w-[140px] whitespace-nowrap' },
+        header: 'Роль',
+        accessorKey: 'roleCol',
+        meta: { align: 'center', widthClass: 'w-[110px]' },
+        cell: ({ row }) =>
+          row.original.roleCol === 'admin' ? (
+            <StatusBadge variant="purple">Адмін</StatusBadge>
+          ) : (
+            <StatusBadge variant="neutral">Клієнт</StatusBadge>
+          ),
+      },
+      {
+        header: 'Тип клієнта',
+        accessorKey: 'isB2bCol',
+        meta: { align: 'left', widthClass: 'w-[140px]' },
         cell: ({ row }) => (
-          <span className="font-semibold text-neutral-500 tabular-nums">
-            {row.original.activeDateCol}
-          </span>
+          <StatusBadge variant={row.original.isB2bCol ? 'info' : 'amber'}>
+            {row.original.isB2bCol ? 'B2B (Гурт)' : 'B2C (Роздріб)'}
+          </StatusBadge>
         ),
       },
       {
         header: 'Верифікація',
         accessorKey: 'verificationStatusCol',
-        meta: { align: 'left', widthClass: 'w-[160px]' },
+        meta: { align: 'left', widthClass: 'w-[150px]' },
         cell: ({ row }) => (
           <StatusBadge variant={row.original.verificationStatusCol ? 'success' : 'danger'}>
             {row.original.verificationStatusCol ? 'Верифікований' : 'Неверифікований'}
@@ -152,30 +231,39 @@ const UserTable = () => {
         ),
       },
       {
-        header: 'Тип клієнта',
-        accessorKey: 'isB2bCol',
-        meta: { align: 'left', widthClass: 'w-[150px]' },
+        header: 'Активність',
+        accessorKey: 'activeDateCol',
+        meta: { align: 'left', widthClass: 'w-[120px] whitespace-nowrap' },
         cell: ({ row }) => (
-          <StatusBadge variant={row.original.isB2bCol ? 'info' : 'amber'}>
-            {row.original.isB2bCol ? 'B2B (Гурт)' : 'B2C (Роздріб)'}
-          </StatusBadge>
+          <span className="font-semibold text-neutral-500 tabular-nums">
+            {row.original.activeDateCol}
+          </span>
+        ),
+      },
+      {
+        header: 'Дії',
+        id: 'actions',
+        meta: { align: 'center', widthClass: 'w-[76px]' },
+        cell: ({ row }) => (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openModalById(row.original.id);
+              }}
+              title="Редагувати користувача"
+              aria-label={`Редагувати користувача ${row.original.loginCol}`}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-neutral-400 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+            >
+              <Pencil size={16} />
+            </button>
+          </div>
         ),
       },
     ],
-    [],
+    [openModalById],
   );
-
-  const openModal = (login: string) => {
-    const user = users.find((user) => user.login === login) ?? null;
-    setSelectedUser(user);
-    setIsOpen(true);
-  };
-
-  const closeModal = () => setIsOpen(false);
-
-  const handleRowClick = (targetRow: UserTableRow) => {
-    openModal(targetRow.loginCol);
-  };
 
   const handleTabChange = (tabId: string) => {
     const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
@@ -283,6 +371,7 @@ const UserTable = () => {
           hasActiveFilters ? 'Користувачів за фільтрами не знайдено' : 'Користувачів ще немає'
         }
         onRowClick={handleRowClick}
+        getRowId={(row) => String(row.id)}
         scrollTrigger={page}
       />
 

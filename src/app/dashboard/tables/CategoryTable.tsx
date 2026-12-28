@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ColumnDef } from '@tanstack/react-table';
 import Modal from 'react-modal';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import CrmDataTable from '@/app/ui/dashboard/CrmDataTable';
 import StatusBadge from '@/app/ui/dashboard/StatusBadge';
@@ -14,11 +14,14 @@ import {
   useUpdateCategoryMutation,
   useDeleteCategoryMutation,
 } from '@/lib/appState/api/categoriesApi';
-import { Category } from '@/lib/types';
+import { getCategoryParentPath, getSortedCategoryHierarchy } from '@/lib/categoryTree';
+import type { Category } from '@/lib/types';
 import { customModalStyles } from '../../ui/modals/CategoryModal';
 import ConfirmModal from '../../ui/modals/ConfirmModal';
 import CategoryForm from '../../ui/forms/CategoryForm';
 import CategorySortView from './CategorySortView';
+
+type CategoryMenuFilter = 'all' | 'visible' | 'hidden';
 
 type CategoryTableRow = {
   id: number;
@@ -30,55 +33,10 @@ type CategoryTableRow = {
   deleteCol: number;
   renderSortCol: number;
   depthCol: number;
+  parentPathCol: string[];
   parentIdCol: number | null;
   showInMenuCol: boolean;
 };
-
-interface CategoryNode extends Category {
-  children: CategoryNode[];
-}
-
-function getSortedHierarchy(categories: Category[]): (Category & { depth: number })[] {
-  if (!categories || categories.length === 0) return [];
-
-  const map = new Map<number, CategoryNode>();
-  categories.forEach((c) => {
-    map.set(c.id, { ...c, children: [] });
-  });
-
-  const roots: CategoryNode[] = [];
-  categories.forEach((c) => {
-    const node = map.get(c.id)!;
-    if (c.parentId) {
-      const parent = map.get(c.parentId);
-      if (parent) {
-        parent.children.push(node);
-      } else {
-        roots.push(node);
-      }
-    } else {
-      roots.push(node);
-    }
-  });
-
-  const sortNodes = (nodes: CategoryNode[]) => {
-    nodes.sort((a, b) => a.renderSort - b.renderSort);
-    nodes.forEach((n) => sortNodes(n.children));
-  };
-  sortNodes(roots);
-
-  const flatten = (nodes: CategoryNode[], depth = 0): (Category & { depth: number })[] => {
-    const result: (Category & { depth: number })[] = [];
-    nodes.forEach((node) => {
-      const { children, ...rest } = node;
-      result.push({ ...rest, depth });
-      result.push(...flatten(children, depth + 1));
-    });
-    return result;
-  };
-
-  return flatten(roots);
-}
 
 const CategoryTable = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -100,6 +58,9 @@ const CategoryTable = () => {
 
   const viewMode: 'table' | 'sort' = searchParams?.get('view') === 'sort' ? 'sort' : 'table';
   const query = searchParams?.get('query') || '';
+  const rawMenu = searchParams?.get('menu');
+  const menuFilter: CategoryMenuFilter =
+    rawMenu === 'visible' || rawMenu === 'hidden' ? rawMenu : 'all';
 
   const {
     data: productsCategories,
@@ -108,14 +69,17 @@ const CategoryTable = () => {
     isError,
     refetch,
   } = useGetCategoriesQuery(query);
+  // Fetch full list (deduplicated by RTK Query when query is empty) to resolve parent breadcrumbs during search
+  const { data: allCategories } = useGetCategoriesQuery('');
   const [updateCategory] = useUpdateCategoryMutation();
   const [deleteCategory] = useDeleteCategoryMutation();
 
-  const hasActiveFilters = Boolean(query);
+  const hasActiveFilters = Boolean(query || menuFilter !== 'all');
 
   const handleResetFilters = useCallback(() => {
     const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
     params.delete('query');
+    params.delete('menu');
     const qs = params.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
   }, [pathname, router, searchParams]);
@@ -126,6 +90,17 @@ const CategoryTable = () => {
       params.set('view', 'sort');
     } else {
       params.delete('view');
+    }
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  };
+
+  const handleMenuFilterChange = (nextMenu: CategoryMenuFilter) => {
+    const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+    if (nextMenu === 'all') {
+      params.delete('menu');
+    } else {
+      params.set('menu', nextMenu);
     }
     const qs = params.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
@@ -187,28 +162,41 @@ const CategoryTable = () => {
     }
   };
 
+  const allCategoryMap = useMemo(() => {
+    const map = new Map<number, Category>();
+    (allCategories || []).forEach((cat) => map.set(cat.id, cat));
+    return map;
+  }, [allCategories]);
+
   const sortedCategories = useMemo(
-    () => getSortedHierarchy(productsCategories || []),
+    () => getSortedCategoryHierarchy(productsCategories || []),
     [productsCategories],
   );
 
-  const data = useMemo<CategoryTableRow[]>(
-    () =>
-      sortedCategories.map((category) => ({
-        id: category.id,
-        nameCol: category.name,
-        slugCol: category.slug,
-        seoKeywordsCol: category.seoKeywords,
-        productsCountCol: category.count,
-        editCol: category.id,
-        deleteCol: category.id,
-        renderSortCol: category.renderSort,
-        depthCol: category.depth,
-        parentIdCol: category.parentId ?? null,
-        showInMenuCol: category.showInMenu,
-      })),
-    [sortedCategories],
-  );
+  const data = useMemo<CategoryTableRow[]>(() => {
+    const filtered = sortedCategories.filter((category) => {
+      if (menuFilter === 'visible') return category.showInMenu;
+      if (menuFilter === 'hidden') return !category.showInMenu;
+      return true;
+    });
+
+    return filtered.map((category) => ({
+      id: category.id,
+      nameCol: category.name,
+      slugCol: category.slug,
+      seoKeywordsCol: category.seoKeywords,
+      productsCountCol: category.count,
+      editCol: category.id,
+      deleteCol: category.id,
+      renderSortCol: category.renderSort,
+      depthCol: category.depth,
+      parentPathCol: query ? getCategoryParentPath(category, allCategoryMap) : category.parentPath,
+      parentIdCol: category.parentId ?? null,
+      showInMenuCol: category.showInMenu,
+    }));
+  }, [allCategoryMap, menuFilter, query, sortedCategories]);
+
+  const isSearching = Boolean(query.trim());
 
   const columns = useMemo<ColumnDef<CategoryTableRow>[]>(
     () => [
@@ -218,27 +206,53 @@ const CategoryTable = () => {
         meta: { align: 'left', widthClass: 'min-w-[240px]' },
         cell: ({ row }) => {
           const depth = row.original.depthCol;
+          const parentPath = row.original.parentPathCol;
           return (
             <div
-              style={{ paddingLeft: `${depth * 24}px` }}
-              className="flex items-center gap-1.5 text-left"
+              style={{ paddingLeft: isSearching ? undefined : `${depth * 24}px` }}
+              className="flex flex-col text-left"
             >
-              {depth > 0 && <span className="font-mono text-neutral-400">└─</span>}
-              <span
-                className={
-                  depth === 0 ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-600'
-                }
-              >
-                {row.original.nameCol}
-              </span>
+              <div className="flex items-center gap-1.5">
+                {!isSearching && depth > 0 && (
+                  <span className="font-mono text-neutral-400">└─</span>
+                )}
+                <span
+                  className={
+                    depth === 0 ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-700'
+                  }
+                >
+                  {row.original.nameCol}
+                </span>
+              </div>
+              {isSearching && parentPath.length > 0 && (
+                <span className="mt-0.5 text-[11px] font-medium text-neutral-400">
+                  Батьківська: {parentPath.join(' → ')}
+                </span>
+              )}
             </div>
           );
         },
       },
       {
+        header: 'Slug (URL)',
+        accessorKey: 'slugCol',
+        meta: { align: 'left', widthClass: 'min-w-[160px] max-w-[240px]', truncate: true },
+        cell: ({ row }) =>
+          row.original.slugCol ? (
+            <span
+              title={row.original.slugCol}
+              className="inline-block max-w-full truncate rounded border border-neutral-200/80 bg-neutral-50 px-2 py-0.5 font-mono text-xs text-neutral-600"
+            >
+              {row.original.slugCol}
+            </span>
+          ) : (
+            <span className="text-neutral-400">—</span>
+          ),
+      },
+      {
         header: 'Кількість товарів',
         accessorKey: 'productsCountCol',
-        meta: { align: 'right', widthClass: 'w-[160px] whitespace-nowrap' },
+        meta: { align: 'right', widthClass: 'w-[140px] whitespace-nowrap' },
         cell: ({ row }) => (
           <span className="font-semibold text-neutral-800 tabular-nums">
             {row.original.productsCountCol}
@@ -248,7 +262,7 @@ const CategoryTable = () => {
       {
         header: 'Сортування',
         accessorKey: 'renderSortCol',
-        meta: { align: 'right', widthClass: 'w-[120px] whitespace-nowrap' },
+        meta: { align: 'right', widthClass: 'w-[110px] whitespace-nowrap' },
         cell: ({ row }) => (
           <span className="font-medium text-neutral-500 tabular-nums">
             {row.original.renderSortCol}
@@ -258,17 +272,17 @@ const CategoryTable = () => {
       {
         header: 'Меню',
         accessorKey: 'showInMenuCol',
-        meta: { align: 'center', widthClass: 'w-[100px]' },
+        meta: { align: 'center', widthClass: 'w-[120px]' },
         cell: ({ row }) => (
           <StatusBadge variant={row.original.showInMenuCol ? 'success' : 'warning'}>
-            {row.original.showInMenuCol ? 'Так' : 'Ні'}
+            {row.original.showInMenuCol ? 'У меню' : 'Прихована'}
           </StatusBadge>
         ),
       },
       {
         header: 'Редагувати',
         accessorKey: 'editCol',
-        meta: { align: 'center', widthClass: 'w-[100px]' },
+        meta: { align: 'center', widthClass: 'w-[96px]' },
         cell: ({ row }) => (
           <div className="flex justify-center">
             <button
@@ -296,7 +310,7 @@ const CategoryTable = () => {
       {
         header: 'Видалити',
         accessorKey: 'deleteCol',
-        meta: { align: 'center', widthClass: 'w-[100px]' },
+        meta: { align: 'center', widthClass: 'w-[96px]' },
         cell: ({ row }) => (
           <div className="flex justify-center">
             <button
@@ -314,7 +328,7 @@ const CategoryTable = () => {
         ),
       },
     ],
-    [],
+    [isSearching],
   );
 
   const handleConfirmDelete = () => {
@@ -328,31 +342,59 @@ const CategoryTable = () => {
   };
 
   return (
-    <div className="flex w-full flex-col gap-5 font-sans">
+    <div className="flex w-full flex-col gap-4 font-sans">
       {/* View Mode Tabs */}
-      <div className="flex border-b border-neutral-200">
-        <button
-          type="button"
-          onClick={() => handleViewChange('table')}
-          className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-semibold transition-all ${
-            viewMode === 'table'
-              ? 'border-blue-600 font-bold text-blue-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-700'
-          }`}
-        >
-          Список категорій
-        </button>
-        <button
-          type="button"
-          onClick={() => handleViewChange('sort')}
-          className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-semibold transition-all ${
-            viewMode === 'sort'
-              ? 'border-blue-600 font-bold text-blue-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-700'
-          }`}
-        >
-          Сортування (Drag &amp; Drop)
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200">
+        <div className="flex">
+          <button
+            type="button"
+            onClick={() => handleViewChange('table')}
+            className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-semibold transition-all ${
+              viewMode === 'table'
+                ? 'border-blue-600 font-bold text-blue-600'
+                : 'border-transparent text-neutral-500 hover:text-neutral-700'
+            }`}
+          >
+            Список категорій
+          </button>
+          <button
+            type="button"
+            onClick={() => handleViewChange('sort')}
+            className={`-mb-px cursor-pointer border-b-2 px-5 py-2.5 text-sm font-semibold transition-all ${
+              viewMode === 'sort'
+                ? 'border-blue-600 font-bold text-blue-600'
+                : 'border-transparent text-neutral-500 hover:text-neutral-700'
+            }`}
+          >
+            Сортування (Drag &amp; Drop)
+          </button>
+        </div>
+
+        {viewMode === 'table' && (
+          <div className="mb-1.5 flex flex-wrap items-center gap-2.5">
+            <select
+              value={menuFilter}
+              onChange={(e) => handleMenuFilterChange(e.target.value as CategoryMenuFilter)}
+              aria-label="Фільтр відображення в меню"
+              className="cursor-pointer rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 shadow-xs transition-colors hover:border-neutral-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+            >
+              <option value="all">Усі категорії</option>
+              <option value="visible">У меню</option>
+              <option value="hidden">Приховані</option>
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-600 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900"
+              >
+                <RotateCcw size={13} />
+                Скинути фільтри
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {viewMode === 'table' ? (
@@ -369,6 +411,7 @@ const CategoryTable = () => {
           emptyTitle={
             hasActiveFilters ? 'Категорій за вашим запитом не знайдено' : 'Категорій ще немає'
           }
+          getRowId={(row) => String(row.id)}
         />
       ) : (
         <CategorySortView />

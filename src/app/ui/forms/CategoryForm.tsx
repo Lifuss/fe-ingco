@@ -5,69 +5,7 @@ import {
   useGetCategoriesQuery,
   useGetCategoryFiltersQuery,
 } from '@/lib/appState/api/categoriesApi';
-import { Category } from '@/lib/types';
-
-interface CategoryNode extends Category {
-  children: CategoryNode[];
-}
-
-function getHierarchyOptions(categories: Category[], excludeId?: number) {
-  const map = new Map<number, CategoryNode>();
-  categories.forEach((c) => {
-    map.set(c.id, { ...c, children: [] });
-  });
-
-  const excludedIds = new Set<number>();
-  if (excludeId) {
-    excludedIds.add(excludeId);
-    const checkQueue = [excludeId];
-    while (checkQueue.length > 0) {
-      const currentId = checkQueue.shift()!;
-      categories.forEach((c) => {
-        if (c.parentId === currentId) {
-          excludedIds.add(c.id);
-          checkQueue.push(c.id);
-        }
-      });
-    }
-  }
-
-  const roots: CategoryNode[] = [];
-  categories.forEach((c) => {
-    if (excludedIds.has(c.id)) return;
-    const node = map.get(c.id)!;
-    if (c.parentId && !excludedIds.has(c.parentId)) {
-      const parent = map.get(c.parentId);
-      if (parent) {
-        parent.children.push(node);
-      } else {
-        roots.push(node);
-      }
-    } else {
-      roots.push(node);
-    }
-  });
-
-  const sortNodes = (nodes: CategoryNode[]) => {
-    nodes.sort((a, b) => a.renderSort - b.renderSort);
-    nodes.forEach((n) => sortNodes(n.children));
-  };
-  sortNodes(roots);
-
-  const flatten = (
-    nodes: CategoryNode[],
-    depth = 0,
-  ): { id: number; name: string; depth: number }[] => {
-    const result: { id: number; name: string; depth: number }[] = [];
-    nodes.forEach((node) => {
-      result.push({ id: node.id, name: node.name, depth });
-      result.push(...flatten(node.children, depth + 1));
-    });
-    return result;
-  };
-
-  return flatten(roots);
-}
+import { getCategoryHierarchyOptions } from '@/lib/categoryTree';
 
 const CategoryForm = ({
   handleSubmit,
@@ -115,7 +53,7 @@ const CategoryForm = ({
   }, [defaultValue]);
 
   const hierarchyOptions = useMemo(
-    () => getHierarchyOptions(categoriesList, defaultValue?.id),
+    () => getCategoryHierarchyOptions(categoriesList, defaultValue?.id),
     [categoriesList, defaultValue?.id],
   );
 

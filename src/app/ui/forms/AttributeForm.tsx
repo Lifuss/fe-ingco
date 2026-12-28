@@ -50,20 +50,18 @@ const AttributeForm = ({ handleSubmit, defaultValue }: AttributeFormProps) => {
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !code.trim()) return;
+    const isEditing = Boolean(defaultValue);
     handleSubmit({
       code: code.trim(),
       name: name.trim(),
-      unit: unit.trim() || undefined,
+      unit: isEditing ? unit.trim() : unit.trim() || undefined,
       isMultiple,
-      options: options.length > 0 ? options : undefined,
+      options: isEditing ? options : options.length > 0 ? options : undefined,
     });
   };
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="flex min-w-[360px] flex-col gap-4 font-sans md:min-w-[450px]"
-    >
+    <form onSubmit={onSubmit} className="flex w-full max-w-[450px] flex-col gap-4 font-sans">
       <h3 className="border-b border-neutral-100 pb-2.5 text-lg font-bold text-neutral-800">
         {defaultValue ? 'Редагувати характеристику' : 'Створити характеристику'}
       </h3>

@@ -21,6 +21,7 @@ export interface PaginationProps {
   totalPages: number;
   totalItems?: number;
   currentLimit?: number;
+  currentPage?: number;
   limitOptions?: readonly number[];
   showLimitSelector?: boolean;
 }
@@ -29,6 +30,7 @@ export default function Pagination({
   totalPages,
   totalItems,
   currentLimit,
+  currentPage: explicitCurrentPage,
   limitOptions = DEFAULT_PAGINATION_LIMITS,
   showLimitSelector = false,
 }: PaginationProps) {
@@ -36,7 +38,9 @@ export default function Pagination({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const currentPage = Math.max(1, Number(searchParams?.get('page')) || 1);
+  const rawPage = explicitCurrentPage ?? Number(searchParams?.get('page'));
+  const parsedPage = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const currentPage = totalPages > 0 ? Math.min(parsedPage, totalPages) : parsedPage;
 
   const hasSummary =
     typeof totalItems === 'number' &&
