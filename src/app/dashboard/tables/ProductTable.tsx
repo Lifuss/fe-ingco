@@ -195,9 +195,9 @@ const ProductTable = () => {
       accessorKey: 'imageCol',
       meta: {
         align: 'center',
-        widthClass: 'w-[64px]',
-        headerClassName: 'px-3',
-        cellClassName: clsx(rowCellClass, 'px-3'),
+        widthClass: 'w-[72px]',
+        headerClassName: 'px-2',
+        cellClassName: 'p-0! align-middle',
       },
       cell: ({ row }) => (
         <ProductThumbnail
@@ -530,16 +530,16 @@ function ProductThumbnail({ image, name }: { image: string; name: string }) {
   const imgSrc = showPlaceholder ? '/placeholder.webp' : primarySrc;
 
   return (
-    <div className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
+    <div className="flex h-[68px] w-[72px] shrink-0 items-center justify-center overflow-hidden bg-neutral-50">
       {hasFallbackError ? (
-        <ImageOff size={15} className="text-neutral-300" aria-hidden />
+        <ImageOff size={18} className="text-neutral-300" aria-hidden />
       ) : (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
           src={imgSrc}
           alt={name}
-          width={40}
-          height={40}
+          width={72}
+          height={68}
           loading="lazy"
           decoding="async"
           onError={() => {
@@ -549,7 +549,7 @@ function ProductThumbnail({ image, name }: { image: string; name: string }) {
               setHasFallbackError(true);
             }
           }}
-          className="h-full w-full object-cover"
+          className="block h-full w-full object-cover"
         />
       )}
     </div>
