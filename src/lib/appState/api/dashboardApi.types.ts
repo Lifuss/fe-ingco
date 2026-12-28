@@ -165,3 +165,10 @@ export interface FeedsStatusOverview {
   cacheTtlMinutes?: number;
   monomarketWhitelistIps: string[];
 }
+
+export interface DashboardBadgesResponse {
+  b2bOrdersPending: number;
+  retailOrdersPending: number;
+  openSupportTickets: number;
+  pendingReviews: number;
+}

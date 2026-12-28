@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { type ColumnDef } from '@tanstack/react-table';
 import { Star, CheckCircle, Trash2, Eye, EyeOff, X } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { baseApi } from '@/lib/appState/api/baseApi';
+import { useAppDispatch } from '@/lib/hooks';
 import { fetchAdminReviews, deleteReview, toggleApproveReview } from '@/lib/api/reviews';
 import { Review } from '@/lib/types';
 import SearchBar from '@/app/ui/search';
@@ -25,6 +27,7 @@ function getFullImageUrl(path: string) {
 function ReviewsDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const dispatch = useAppDispatch();
 
   const rawPage = Number(searchParams?.get('page'));
   const pageParam = rawPage && rawPage >= 1 ? rawPage : 1;
@@ -92,18 +95,22 @@ function ReviewsDashboardContent() {
     router.push(qs ? `/dashboard/reviews?${qs}` : '/dashboard/reviews');
   }, [router, searchParams]);
 
-  const handleToggleApprove = useCallback(async (id: number) => {
-    try {
-      const updated = await toggleApproveReview(id);
-      setReviews((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, isApproved: updated.isApproved } : r)),
-      );
-      toast.success(updated.isApproved ? 'Відгук зроблено видимим' : 'Відгук приховано з сайту');
-    } catch (error: unknown) {
-      const err = error as { message?: string };
-      toast.error(err?.message || 'Помилка зміни статусу відгуку');
-    }
-  }, []);
+  const handleToggleApprove = useCallback(
+    async (id: number) => {
+      try {
+        const updated = await toggleApproveReview(id);
+        setReviews((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, isApproved: updated.isApproved } : r)),
+        );
+        dispatch(baseApi.util.invalidateTags(['DashboardStats']));
+        toast.success(updated.isApproved ? 'Відгук зроблено видимим' : 'Відгук приховано з сайту');
+      } catch (error: unknown) {
+        const err = error as { message?: string };
+        toast.error(err?.message || 'Помилка зміни статусу відгуку');
+      }
+    },
+    [dispatch],
+  );
 
   const handleConfirmDelete = async () => {
     if (deleteTargetId === null) return;
@@ -111,6 +118,7 @@ function ReviewsDashboardContent() {
     setDeletingId(id);
     try {
       await deleteReview(id);
+      dispatch(baseApi.util.invalidateTags(['DashboardStats']));
       toast.success('Відгук успішно видалено');
       loadAdminReviews();
     } catch (error: unknown) {

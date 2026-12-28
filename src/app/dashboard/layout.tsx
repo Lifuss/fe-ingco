@@ -5,36 +5,53 @@ import Sidebar from './Sidebar';
 import Link from 'next/link';
 import { Menu, Store } from 'lucide-react';
 
-const emptySubscribe = () => () => {};
+const SIDEBAR_STORAGE_KEY = 'ingco_sidebar_collapsed';
+const sidebarListeners = new Set<() => void>();
+
+function subscribeSidebarState(listener: () => void) {
+  sidebarListeners.add(listener);
+  window.addEventListener('storage', listener);
+  window.addEventListener('resize', listener);
+  return () => {
+    sidebarListeners.delete(listener);
+    window.removeEventListener('storage', listener);
+    window.removeEventListener('resize', listener);
+  };
+}
+
+function getSidebarCollapsedSnapshot(): boolean {
+  try {
+    const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved !== null) {
+      return saved === 'true';
+    }
+  } catch {
+    // Ignore storage access errors in restricted browsing contexts
+  }
+  return window.innerWidth < 1024;
+}
+
+function getSidebarCollapsedServerSnapshot(): boolean {
+  return false;
+}
 
 const Layout = ({ children }: { children: ReactNode }) => {
-  const _isClient = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false,
+  const isCollapsed = useSyncExternalStore(
+    subscribeSidebarState,
+    getSidebarCollapsedSnapshot,
+    getSidebarCollapsedServerSnapshot,
   );
-
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('ingco_sidebar_collapsed');
-      if (saved !== null) {
-        return saved === 'true';
-      }
-      return window.innerWidth < 1280;
-    }
-    return false;
-  });
 
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   const toggleCollapse = () => {
-    setIsCollapsed((prev) => {
-      const next = !prev;
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('ingco_sidebar_collapsed', String(next));
-      }
-      return next;
-    });
+    const next = !isCollapsed;
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage write errors in restricted browsing contexts
+    }
+    sidebarListeners.forEach((listener) => listener());
   };
 
   useEffect(() => {
@@ -53,9 +70,10 @@ const Layout = ({ children }: { children: ReactNode }) => {
       <header className="bg-sidebar-dark sticky top-0 z-30 flex items-center justify-between border-b border-white/10 px-4 py-3 text-white shadow-md md:hidden">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => setIsMobileOpen(true)}
             className="hover:bg-sidebar-hover rounded-lg p-2 text-neutral-200 transition-colors focus:outline-none"
-            aria-label="Open menu"
+            aria-label="Відкрити меню"
           >
             <Menu size={24} />
           </button>

@@ -7,6 +7,7 @@ import { useGetCategoriesQuery } from '@/lib/appState/api/categoriesApi';
 interface SearchFooProps {
   placeholder: string;
   variant?: 'default' | 'header' | 'dashboard';
+  resetKey?: number;
 }
 
 export default function SearchFoo(props: SearchFooProps) {
@@ -17,7 +18,7 @@ export default function SearchFoo(props: SearchFooProps) {
   );
 }
 
-function SearchFooContent({ placeholder, variant = 'default' }: SearchFooProps) {
+function SearchFooContent({ placeholder, variant = 'default', resetKey }: SearchFooProps) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -33,12 +34,21 @@ function SearchFooContent({ placeholder, variant = 'default' }: SearchFooProps) 
   const [term, setTerm] = useState(searchQuery);
   const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
   const [lastPushedQuery, setLastPushedQuery] = useState(searchQuery);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
 
   if (searchQuery !== prevSearchQuery) {
     setPrevSearchQuery(searchQuery);
     if (searchQuery !== lastPushedQuery) {
       setLastPushedQuery(searchQuery);
       setTerm(searchQuery);
+    }
+  }
+
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (resetKey !== undefined && resetKey > 0) {
+      setTerm('');
+      setLastPushedQuery('');
     }
   }
 
@@ -62,6 +72,16 @@ function SearchFooContent({ placeholder, variant = 'default' }: SearchFooProps) 
       lastPushedQueryRef.current = searchQuery;
     }
   }, [searchQuery]);
+
+  useEffect(() => {
+    if (resetKey !== undefined && resetKey > 0) {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      lastPushedQueryRef.current = '';
+    }
+  }, [resetKey]);
 
   useEffect(() => {
     return () => {
