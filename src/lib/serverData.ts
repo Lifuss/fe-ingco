@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import axios from 'axios';
 import { Product, Category } from './types';
-import { normalizeProduct } from './utils';
+import { normalizeProduct, isProductOnSale } from './utils';
 
 const apiIngco = axios.create({
   baseURL: `${process.env.NEXT_PUBLIC_API}/api`,
@@ -63,6 +63,29 @@ export const getShowcaseProducts = cache(async (limit = 100): Promise<Product[]>
     return Array.isArray(data?.products) ? data.products.map(normalizeProduct) : [];
   } catch (error) {
     console.error('Error fetching showcase products:', error);
+    return [];
+  }
+});
+
+/**
+ * Fetch active promotional (on-sale) products in stock for the B2C landing page
+ */
+export const getSaleProducts = cache(async (limit = 30): Promise<Product[]> => {
+  try {
+    const { data } = await apiIngco.get('/products', {
+      params: {
+        page: 1,
+        limit,
+        isRetail: true,
+        sortValue: 'popular',
+      },
+    });
+    if (!Array.isArray(data?.products)) return [];
+    return data.products
+      .map(normalizeProduct)
+      .filter((p: Product) => isProductOnSale(p) && p.countInStock > 0);
+  } catch (error) {
+    console.error('Error fetching sale products:', error);
     return [];
   }
 });

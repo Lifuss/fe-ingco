@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
 import {
   Boxes,
   Inbox,
@@ -19,59 +20,107 @@ import {
   Share2,
   TableProperties,
 } from 'lucide-react';
+import {
+  useGetDashboardBadgesQuery,
+  type DashboardBadgesResponse,
+} from '@/lib/appState/api/dashboardApi';
+import { useAppSelector } from '@/lib/hooks';
 
-export const listData = [
+interface SidebarNavItem {
+  title: string;
+  link: string;
+  svg: ReactNode;
+  badgeKey?: keyof DashboardBadgesResponse;
+}
+
+interface SidebarSection {
+  id: string;
+  label: string;
+  items: SidebarNavItem[];
+}
+
+export const sidebarSections: SidebarSection[] = [
   {
-    title: 'Продукт',
-    link: '/dashboard',
-    svg: <ScanBarcode size={22} />,
+    id: 'sales',
+    label: 'Продажі',
+    items: [
+      {
+        title: 'Замовлення (гурт)',
+        link: '/dashboard/orders',
+        svg: <PackageOpen size={20} />,
+        badgeKey: 'b2bOrdersPending',
+      },
+      {
+        title: 'Замовлення (роздріб)',
+        link: '/dashboard/retailorders',
+        svg: <Inbox size={20} />,
+        badgeKey: 'retailOrdersPending',
+      },
+    ],
   },
   {
-    title: 'Швидкий редактор',
-    link: '/dashboard/product/sheets',
-    svg: <TableProperties size={20} />,
+    id: 'catalog',
+    label: 'Каталог',
+    items: [
+      {
+        title: 'Товари',
+        link: '/dashboard',
+        svg: <ScanBarcode size={20} />,
+      },
+      {
+        title: 'Швидкий редактор',
+        link: '/dashboard/product/sheets',
+        svg: <TableProperties size={20} />,
+      },
+      {
+        title: 'Категорії',
+        link: '/dashboard/categories',
+        svg: <Boxes size={20} />,
+      },
+      {
+        title: 'Характеристики',
+        link: '/dashboard/attributes',
+        svg: <SlidersHorizontal size={20} />,
+      },
+    ],
   },
   {
-    title: 'Категорії',
-    link: '/dashboard/categories',
-    svg: <Boxes size={20} />,
+    id: 'clients',
+    label: 'Клієнти та звернення',
+    items: [
+      {
+        title: 'Користувачі',
+        link: '/dashboard/users',
+        svg: <Users size={20} />,
+      },
+      {
+        title: 'Підтримка',
+        link: '/dashboard/support',
+        svg: <Mails size={20} />,
+        badgeKey: 'openSupportTickets',
+      },
+      {
+        title: 'Відгуки',
+        link: '/dashboard/reviews',
+        svg: <MessageSquare size={20} />,
+        badgeKey: 'pendingReviews',
+      },
+    ],
   },
   {
-    title: 'Характеристики',
-    link: '/dashboard/attributes',
-    svg: <SlidersHorizontal size={20} />,
-  },
-  {
-    title: 'Користувачі',
-    link: '/dashboard/users',
-    svg: <Users size={20} />,
-  },
-  {
-    title: 'Гурт Замовлення',
-    link: '/dashboard/orders',
-    svg: <PackageOpen size={20} />,
-  },
-  {
-    title: 'Роздріб замовлення',
-    link: '/dashboard/retailorders',
-    svg: <Inbox size={20} />,
-  },
-  {
-    title: 'Підтримка',
-    link: '/dashboard/support',
-    svg: <Mails size={20} />,
-  },
-  {
-    title: 'Відгуки',
-    link: '/dashboard/reviews',
-    svg: <MessageSquare size={20} />,
-  },
-  {
-    title: 'Інтеграції',
-    link: '/dashboard/integrations',
-    svg: <Share2 size={20} />,
+    id: 'integrations',
+    label: 'Інтеграції та система',
+    items: [
+      {
+        title: 'Інтеграції',
+        link: '/dashboard/integrations',
+        svg: <Share2 size={20} />,
+      },
+    ],
   },
 ];
+
+export const listData: SidebarNavItem[] = sidebarSections.flatMap((section) => section.items);
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -88,6 +137,21 @@ const Sidebar = ({
   isMobileDrawer = false,
 }: SidebarProps) => {
   const pathname = usePathname();
+  const authState = useAppSelector((state) => state.persistedAuthReducer);
+  const isAdmin =
+    Boolean(authState.isAuthenticated) && authState.user?.role?.toLowerCase() === 'admin';
+  const [pollingStopped, setPollingStopped] = useState(false);
+
+  const { data: badges, error: badgesError } = useGetDashboardBadgesQuery(undefined, {
+    pollingInterval: pollingStopped ? 0 : 60000,
+    skipPollingIfUnfocused: true,
+    skip: !isAdmin,
+  });
+
+  const errorStatus = (badgesError as { status?: number } | undefined)?.status;
+  if ((errorStatus === 401 || errorStatus === 403) && !pollingStopped) {
+    setPollingStopped(true);
+  }
 
   const handleNavClick = () => {
     if (isMobileDrawer && onMobileClose) {
@@ -95,19 +159,21 @@ const Sidebar = ({
     }
   };
 
+  const compactDesktop = isCollapsed && !isMobileDrawer;
+
   return (
     <aside
       className={clsx(
         'bg-sidebar-dark flex h-full flex-col justify-between text-white transition-all duration-300 ease-in-out select-none',
-        isMobileDrawer ? 'w-full p-6' : isCollapsed ? 'w-[80px] px-3 py-6' : 'w-[260px] p-6',
+        isMobileDrawer ? 'w-full p-6' : isCollapsed ? 'w-[80px] px-3 py-6' : 'w-[260px] p-5',
       )}
     >
-      {/* Top Header Section */}
-      <div>
+      {/* Top Header + Navigation */}
+      <div className="flex min-h-0 flex-1 flex-col">
         <div
           className={clsx(
-            'mb-8 flex items-center',
-            isCollapsed && !isMobileDrawer ? 'justify-center' : 'justify-between',
+            'mb-6 flex shrink-0 items-center',
+            compactDesktop ? 'justify-center' : 'justify-between px-1',
           )}
         >
           <Link
@@ -116,7 +182,7 @@ const Sidebar = ({
             className="flex items-center gap-3 transition-opacity hover:opacity-90"
             title="Перейти на сайт"
           >
-            {isCollapsed && !isMobileDrawer ? (
+            {compactDesktop ? (
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 font-extrabold text-neutral-950 shadow-md">
                 I
               </div>
@@ -163,6 +229,7 @@ const Sidebar = ({
 
           {isMobileDrawer && (
             <button
+              type="button"
               onClick={onMobileClose}
               className="rounded-full p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white"
               aria-label="Закрити меню"
@@ -172,70 +239,109 @@ const Sidebar = ({
           )}
         </div>
 
-        {/* Navigation items list */}
-        <nav>
-          <ul className="flex flex-col gap-1.5 text-sm font-medium">
-            {listData.map((item, index) => {
-              const isActive =
-                pathname === item.link ||
-                (item.link !== '/dashboard' && pathname.startsWith(item.link));
+        {/* Grouped Navigation Sections */}
+        <nav
+          aria-label="Навігація CRM"
+          className={clsx('min-h-0 flex-1', !compactDesktop && 'overflow-y-auto pr-0.5')}
+        >
+          <div className="flex flex-col gap-4">
+            {sidebarSections.map((section, sectionIndex) => (
+              <div key={section.id}>
+                {compactDesktop ? (
+                  sectionIndex > 0 && <div className="my-2 border-t border-white/10" />
+                ) : (
+                  <p className="mb-1.5 px-3 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
+                    {section.label}
+                  </p>
+                )}
 
-              return (
-                <li key={index} className="group relative">
-                  <Link
-                    href={item.link}
-                    onClick={handleNavClick}
-                    className={clsx(
-                      'flex items-center rounded-xl p-3 transition-all duration-200',
-                      isActive
-                        ? 'bg-sidebar-hover font-semibold text-white shadow-sm'
-                        : 'hover:bg-sidebar-hover/60 text-neutral-300 hover:text-white',
-                      isCollapsed && !isMobileDrawer ? 'justify-center' : 'gap-3.5',
-                    )}
-                  >
-                    <div
-                      className={clsx(
-                        'shrink-0',
-                        isActive ? 'text-amber-400' : 'text-neutral-400 group-hover:text-white',
-                      )}
-                    >
-                      {item.svg}
-                    </div>
-                    {(!isCollapsed || isMobileDrawer) && (
-                      <span className="truncate whitespace-nowrap">{item.title}</span>
-                    )}
-                  </Link>
+                <ul className="flex flex-col gap-1 text-sm font-medium">
+                  {section.items.map((item) => {
+                    const isActive = isSidebarItemActive(pathname, item.link);
+                    const rawCount = item.badgeKey ? badges?.[item.badgeKey] : undefined;
+                    const badgeCount = typeof rawCount === 'number' && rawCount > 0 ? rawCount : 0;
+                    const badgeLabel = badgeCount > 99 ? '99+' : String(badgeCount);
 
-                  {/* Hover tooltip for compact mode */}
-                  {isCollapsed && !isMobileDrawer && (
-                    <div className="pointer-events-none absolute top-1/2 left-full z-50 ml-3 hidden -translate-y-1/2 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-xl group-hover:block">
-                      {item.title}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                    return (
+                      <li key={item.link} className="group relative">
+                        <Link
+                          href={item.link}
+                          onClick={handleNavClick}
+                          className={clsx(
+                            'relative flex items-center rounded-xl px-3 py-2.5 transition-all duration-200',
+                            isActive
+                              ? 'bg-sidebar-hover font-semibold text-white shadow-sm'
+                              : 'hover:bg-sidebar-hover/60 text-neutral-300 hover:text-white',
+                            compactDesktop ? 'justify-center' : 'gap-3',
+                          )}
+                        >
+                          <div
+                            className={clsx(
+                              'shrink-0',
+                              isActive
+                                ? 'text-amber-400'
+                                : 'text-neutral-400 group-hover:text-white',
+                            )}
+                          >
+                            {item.svg}
+                          </div>
+
+                          {!compactDesktop && (
+                            <span className="min-w-0 flex-1 truncate whitespace-nowrap">
+                              {item.title}
+                            </span>
+                          )}
+
+                          {badgeCount > 0 && !compactDesktop && (
+                            <span
+                              className="ml-auto inline-flex min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] leading-none font-bold text-neutral-950 tabular-nums"
+                              aria-label={`Нових: ${badgeCount}`}
+                            >
+                              {badgeLabel}
+                            </span>
+                          )}
+
+                          {badgeCount > 0 && compactDesktop && (
+                            <span
+                              className="absolute top-1 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] leading-none font-bold text-neutral-950 tabular-nums shadow-sm"
+                              aria-label={`Нових: ${badgeCount}`}
+                            >
+                              {badgeLabel}
+                            </span>
+                          )}
+                        </Link>
+
+                        {/* Hover tooltip for compact mode */}
+                        {compactDesktop && (
+                          <div className="pointer-events-none absolute top-1/2 left-full z-50 ml-3 hidden -translate-y-1/2 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-xl group-hover:block">
+                            {badgeCount > 0 ? `${item.title} (${badgeCount})` : item.title}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
         </nav>
       </div>
 
       {/* Bottom Footer Action Area */}
-      <div className="mt-8 flex flex-col gap-2 border-t border-white/10 pt-4">
+      <div className="mt-4 flex shrink-0 flex-col gap-1.5 border-t border-white/10 pt-4">
         {/* Return to store link */}
         <Link
           href="/"
           onClick={handleNavClick}
           className={clsx(
-            'hover:bg-sidebar-hover group relative flex items-center rounded-xl p-3 text-sm font-medium text-neutral-400 transition-colors hover:text-white',
-            isCollapsed && !isMobileDrawer ? 'justify-center' : 'gap-3.5',
+            'hover:bg-sidebar-hover group relative flex items-center rounded-xl px-3 py-2.5 text-sm font-medium text-neutral-400 transition-colors hover:text-white',
+            compactDesktop ? 'justify-center' : 'gap-3',
           )}
         >
           <Store size={20} className="shrink-0 text-amber-400" />
-          {(!isCollapsed || isMobileDrawer) && (
-            <span className="truncate whitespace-nowrap">Перейти на сайт</span>
-          )}
+          {!compactDesktop && <span className="truncate whitespace-nowrap">Перейти на сайт</span>}
 
-          {isCollapsed && !isMobileDrawer && (
+          {compactDesktop && (
             <div className="pointer-events-none absolute top-1/2 left-full z-50 ml-3 hidden -translate-y-1/2 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-xl group-hover:block">
               Перейти на сайт
             </div>
@@ -245,10 +351,11 @@ const Sidebar = ({
         {/* Collapse / Expand Toggle Button (Desktop & Tablet only) */}
         {!isMobileDrawer && (
           <button
+            type="button"
             onClick={onToggleCollapse}
             className={clsx(
-              'hover:bg-sidebar-hover group relative flex w-full items-center rounded-xl p-3 text-left text-sm font-medium text-neutral-400 transition-colors hover:text-white',
-              isCollapsed ? 'justify-center' : 'gap-3.5',
+              'hover:bg-sidebar-hover group relative flex w-full cursor-pointer items-center rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-400 transition-colors hover:text-white',
+              isCollapsed ? 'justify-center' : 'gap-3',
             )}
             title={isCollapsed ? 'Розгорнути сайдбар' : 'Згорнути сайдбар'}
           >
@@ -277,5 +384,18 @@ const Sidebar = ({
     </aside>
   );
 };
+
+function isSidebarItemActive(pathname: string, link: string): boolean {
+  if (link === '/dashboard') {
+    return (
+      pathname === '/dashboard' ||
+      pathname === '/dashboard/product/create' ||
+      pathname.startsWith('/dashboard/product/create/') ||
+      pathname === '/dashboard/product/edit' ||
+      pathname.startsWith('/dashboard/product/edit/')
+    );
+  }
+  return pathname === link || pathname.startsWith(`${link}/`);
+}
 
 export default Sidebar;

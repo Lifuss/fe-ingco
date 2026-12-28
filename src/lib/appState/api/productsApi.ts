@@ -32,13 +32,16 @@ export const productsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getProducts: build.query<GetProductsResponse, GetProductsParams | void>({
       query: (params) => {
-        const { query, q, category, ...rest } = params || {};
+        const { query, q, category, stockStatus, showOnMonomarket, onSale, ...rest } = params || {};
         return {
           url: '/products',
           params: {
             ...rest,
             q: q ?? (query ? query.trim() : undefined),
             category: formatCategoryParam(category),
+            ...(stockStatus && stockStatus !== 'all' ? { stockStatus } : {}),
+            ...(typeof showOnMonomarket === 'boolean' ? { showOnMonomarket } : {}),
+            ...(typeof onSale === 'boolean' ? { onSale } : {}),
           },
         };
       },

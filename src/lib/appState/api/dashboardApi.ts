@@ -20,6 +20,7 @@ import {
   UpdateUserPayload,
   UsersStatsData,
   FeedsStatusOverview,
+  DashboardBadgesResponse,
 } from './dashboardApi.types';
 
 export * from './dashboardApi.types';
@@ -273,6 +274,16 @@ export const dashboardApi = baseApi.injectEndpoints({
       query: () => ({ url: '/feeds/status' }),
       providesTags: ['FeedsStatus'],
     }),
+
+    // ----------------- 8. SIDEBAR BADGES -----------------
+    getDashboardBadges: build.query<DashboardBadgesResponse, void>({
+      query: () => ({ url: '/stats/dashboard-badges' }),
+      providesTags: [
+        'DashboardStats',
+        { type: 'Order', id: 'LIST' },
+        { type: 'SupportTicket', id: 'LIST' },
+      ],
+    }),
   }),
 });
 
@@ -295,4 +306,5 @@ export const {
   useGetSystemSettingsQuery,
   useUpdateSystemSettingMutation,
   useGetFeedsStatusQuery,
+  useGetDashboardBadgesQuery,
 } = dashboardApi;

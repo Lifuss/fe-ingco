@@ -1,6 +1,8 @@
 import { Product } from '@/lib/types';
 import { sortValueType } from '@/app/ui/catalog/FiltersBlock';
 
+export type ProductStockStatus = 'all' | 'in_stock' | 'low_stock' | 'out_of_stock';
+
 export interface GetProductsParams {
   page?: number;
   query?: string;
@@ -10,6 +12,9 @@ export interface GetProductsParams {
   sortValue?: sortValueType | string;
   isRetail?: boolean;
   filters?: string;
+  stockStatus?: ProductStockStatus;
+  showOnMonomarket?: boolean;
+  onSale?: boolean;
 }
 
 export interface GetProductsResponse {

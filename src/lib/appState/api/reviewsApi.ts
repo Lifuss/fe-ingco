@@ -121,10 +121,10 @@ export const reviewsApi = baseApi.injectEndpoints({
         url: `/reviews/${id}/approve`,
         method: 'PATCH',
       }),
-      invalidatesTags: (_res, _err, id) => [
-        { type: 'Review', id },
-        { type: 'Review', id: 'LIST' },
-      ],
+      invalidatesTags: (_res, err, id) =>
+        err
+          ? []
+          : [{ type: 'Review', id }, { type: 'Review', id: 'LIST' }, 'DashboardStats'],
     }),
 
     deleteReview: build.mutation<{ success: boolean }, number>({
@@ -132,10 +132,10 @@ export const reviewsApi = baseApi.injectEndpoints({
         url: `/reviews/${id}`,
         method: 'DELETE',
       }),
-      invalidatesTags: (_res, _err, id) => [
-        { type: 'Review', id },
-        { type: 'Review', id: 'LIST' },
-      ],
+      invalidatesTags: (_res, err, id) =>
+        err
+          ? []
+          : [{ type: 'Review', id }, { type: 'Review', id: 'LIST' }, 'DashboardStats'],
     }),
   }),
   overrideExisting: false,

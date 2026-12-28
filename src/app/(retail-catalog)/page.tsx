@@ -1,6 +1,6 @@
 import CatalogClientView from '~/ui/catalog/CatalogClientView';
 import CatalogSidebar from '~/ui/catalog/CatalogSidebar';
-import { getShowcaseProducts } from '@/lib/serverData';
+import { getShowcaseProducts, getSaleProducts } from '@/lib/serverData';
 
 // B2C Landing Page Components
 import RetailHero from '~/ui/home/RetailHero';
@@ -38,13 +38,16 @@ export default async function Page({ searchParams }: PageProps) {
     );
   }
 
-  const products = await getShowcaseProducts(100);
+  const [products, saleProducts] = await Promise.all([
+    getShowcaseProducts(100),
+    getSaleProducts(30),
+  ]);
 
   return (
     <CatalogDynamicLanding>
       <RetailHero />
       <TrustRibbon />
-      <HotOffers products={products} />
+      <HotOffers products={products} saleProducts={saleProducts} />
       <CategoryGrid />
       <SeriesComparison products={products} />
       <Testimonials />
