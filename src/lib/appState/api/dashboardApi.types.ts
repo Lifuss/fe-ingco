@@ -67,8 +67,12 @@ export interface GetDashboardOrdersParams {
   page?: number;
   q?: string;
   limit?: number;
+  type?: 'all' | 'retail' | 'b2b';
   isRetail?: boolean;
   status?: string;
+  paymentStatus?: 'PAID' | 'UNPAID';
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 export interface GetDashboardOrdersResponse {
@@ -171,4 +175,41 @@ export interface DashboardBadgesResponse {
   retailOrdersPending: number;
   openSupportTickets: number;
   pendingReviews: number;
+}
+
+export interface GlobalSearchProduct {
+  id: number;
+  article: string;
+  name: string;
+  image: string | null;
+  price: number;
+  priceRetailRecommendation: number | null;
+  countInStock: number;
+}
+
+export interface GlobalSearchOrder {
+  id: number;
+  orderCode: string;
+  isB2b: boolean;
+  status: string;
+  totalPrice: number;
+  totalPriceUah: number | null;
+  customerName: string;
+  customerPhone: string | null;
+}
+
+export interface GlobalSearchUser {
+  id: number;
+  login: string;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  email: string | null;
+  isB2b: boolean;
+}
+
+export interface GlobalSearchResponse {
+  products: GlobalSearchProduct[];
+  orders: GlobalSearchOrder[];
+  users: GlobalSearchUser[];
 }

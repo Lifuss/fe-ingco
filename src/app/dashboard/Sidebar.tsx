@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import {
   Boxes,
-  Inbox,
   Mails,
   PackageOpen,
   ScanBarcode,
@@ -31,6 +30,7 @@ interface SidebarNavItem {
   link: string;
   svg: ReactNode;
   badgeKey?: keyof DashboardBadgesResponse;
+  badgeKeys?: (keyof DashboardBadgesResponse)[];
 }
 
 interface SidebarSection {
@@ -45,16 +45,10 @@ export const sidebarSections: SidebarSection[] = [
     label: 'Продажі',
     items: [
       {
-        title: 'Замовлення (гурт)',
+        title: 'Замовлення',
         link: '/dashboard/orders',
         svg: <PackageOpen size={20} />,
-        badgeKey: 'b2bOrdersPending',
-      },
-      {
-        title: 'Замовлення (роздріб)',
-        link: '/dashboard/retailorders',
-        svg: <Inbox size={20} />,
-        badgeKey: 'retailOrdersPending',
+        badgeKeys: ['b2bOrdersPending', 'retailOrdersPending'],
       },
     ],
   },
@@ -258,7 +252,11 @@ const Sidebar = ({
                 <ul className="flex flex-col gap-1 text-sm font-medium">
                   {section.items.map((item) => {
                     const isActive = isSidebarItemActive(pathname, item.link);
-                    const rawCount = item.badgeKey ? badges?.[item.badgeKey] : undefined;
+                    const rawCount = item.badgeKeys
+                      ? item.badgeKeys.reduce((sum, key) => sum + (badges?.[key] ?? 0), 0)
+                      : item.badgeKey
+                        ? badges?.[item.badgeKey]
+                        : undefined;
                     const badgeCount = typeof rawCount === 'number' && rawCount > 0 ? rawCount : 0;
                     const badgeLabel = badgeCount > 99 ? '99+' : String(badgeCount);
 

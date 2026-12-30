@@ -113,6 +113,7 @@ export type UserWithAuth = {
 export interface Order {
   id: number;
   orderCode: string;
+  isB2b?: boolean;
   user: UserWithoutAuth | UserWithAuth | null;
   guestEmail?: string | null;
   guestFirstName?: string | null;
@@ -135,6 +136,7 @@ export interface Order {
     id: number;
   }[];
   totalPrice: number;
+  totalPriceUah?: number | string | null;
   status: OrderStatusEnum;
   isPaid: boolean;
   paymentMethod?: 'CASH' | 'CARD' | 'ENTERPRISE';

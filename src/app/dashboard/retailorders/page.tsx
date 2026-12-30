@@ -1,19 +1,24 @@
-import Search from '@/app/ui/search';
-import { CrmPageHeader, CrmTableToolbar } from '@/app/ui/dashboard/CrmTableToolbar';
-import OrderTable from '../tables/OrderTable';
+import { redirect } from 'next/navigation';
 
-const Page = () => {
-  return (
-    <div className="w-full max-w-full">
-      <CrmPageHeader title="Замовлення в роздріб" />
-      <CrmTableToolbar
-        search={
-          <Search placeholder="Номер замовлення, ПІБ, email, телефон або ТТН" variant="dashboard" />
-        }
-      />
-      <OrderTable isRetail />
-    </div>
-  );
-};
+export default async function RetailOrdersRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const resolved = await searchParams;
+  const params = new URLSearchParams();
 
-export default Page;
+  Object.entries(resolved).forEach(([key, value]) => {
+    if (key === 'type') return;
+    if (Array.isArray(value)) {
+      value.forEach((v) => {
+        if (v !== undefined) params.append(key, v);
+      });
+    } else if (value !== undefined) {
+      params.set(key, value);
+    }
+  });
+
+  params.set('type', 'retail');
+  redirect(`/dashboard/orders?${params.toString()}`);
+}

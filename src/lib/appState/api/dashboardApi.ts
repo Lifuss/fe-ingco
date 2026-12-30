@@ -21,6 +21,7 @@ import {
   UsersStatsData,
   FeedsStatusOverview,
   DashboardBadgesResponse,
+  GlobalSearchResponse,
 } from './dashboardApi.types';
 
 export * from './dashboardApi.types';
@@ -134,10 +135,25 @@ export const dashboardApi = baseApi.injectEndpoints({
 
     // ----------------- 2. ORDERS -----------------
     getDashboardOrders: build.query<GetDashboardOrdersResponse, GetDashboardOrdersParams | void>({
-      query: (params) => ({
-        url: '/orders/all',
-        params: params || undefined,
-      }),
+      query: (params) => {
+        if (!params) {
+          return { url: '/orders/all' };
+        }
+        const { type, isRetail, paymentStatus, dateFrom, dateTo, q, status, page, limit } = params;
+        return {
+          url: '/orders/all',
+          params: {
+            ...(page !== undefined ? { page } : {}),
+            ...(limit !== undefined ? { limit } : {}),
+            ...(q ? { q } : {}),
+            ...(status && status !== 'всі' ? { status } : {}),
+            ...(type ? { type } : isRetail !== undefined ? { isRetail } : {}),
+            ...(paymentStatus ? { paymentStatus } : {}),
+            ...(dateFrom ? { dateFrom } : {}),
+            ...(dateTo ? { dateTo } : {}),
+          },
+        };
+      },
       transformResponse: (response: {
         orders: unknown[];
         totalPages: number;
@@ -275,7 +291,7 @@ export const dashboardApi = baseApi.injectEndpoints({
       providesTags: ['FeedsStatus'],
     }),
 
-    // ----------------- 8. SIDEBAR BADGES -----------------
+    // ----------------- 8. SIDEBAR BADGES & GLOBAL SEARCH -----------------
     getDashboardBadges: build.query<DashboardBadgesResponse, void>({
       query: () => ({ url: '/stats/dashboard-badges' }),
       providesTags: [
@@ -283,6 +299,13 @@ export const dashboardApi = baseApi.injectEndpoints({
         { type: 'Order', id: 'LIST' },
         { type: 'SupportTicket', id: 'LIST' },
       ],
+    }),
+
+    globalDashboardSearch: build.query<GlobalSearchResponse, string>({
+      query: (q) => ({
+        url: '/stats/dashboard-search',
+        params: { q },
+      }),
     }),
   }),
 });
@@ -307,4 +330,5 @@ export const {
   useUpdateSystemSettingMutation,
   useGetFeedsStatusQuery,
   useGetDashboardBadgesQuery,
+  useGlobalDashboardSearchQuery,
 } = dashboardApi;

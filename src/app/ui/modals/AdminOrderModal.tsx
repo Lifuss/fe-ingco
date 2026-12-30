@@ -15,7 +15,7 @@ type AdminOrderModalProps = {
   isOpen: boolean;
   closeModal: () => void;
   order: Order | null;
-  isRetail: boolean;
+  isRetail?: boolean;
 };
 
 const modifiedStyles = {
@@ -48,7 +48,7 @@ const formatUserName = (
   return parts.join(' ') || 'Без імені';
 };
 
-const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModalProps) => {
+const AdminOrderModal = ({ isOpen, closeModal, order, isRetail = false }: AdminOrderModalProps) => {
   const USD = useAppSelector(selectUSDRate);
   const [updateOrder, { isLoading: isUpdating }] = useUpdateDashboardOrderMutation();
   const [draftOrder, setDraftOrder] = useState<{ source: Order; draft: Order } | null>(null);
@@ -78,9 +78,11 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
   if (selectedOrder === null) return null;
 
   const { products, totalPrice, status, user, usdRate } = selectedOrder;
+  const effectiveIsRetail =
+    typeof selectedOrder.isB2b === 'boolean' ? !selectedOrder.isB2b : isRetail;
   const orderRate = usdRate && Number(usdRate) > 1 ? Number(usdRate) : USD;
 
-  const totalUah = !isRetail
+  const totalUah = !effectiveIsRetail
     ? (products || []).reduce((sum, p) => {
         const pUah =
           p.priceUah && Number(p.priceUah) > 0
@@ -187,7 +189,7 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
     updateOrder({
       orderId: selectedOrder.id,
       data: payload,
-      isRetail,
+      isRetail: effectiveIsRetail,
     })
       .unwrap()
       .then(() => {
@@ -437,12 +439,12 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
                             ? Number(product.priceUah) * (product.quantity || 0)
                             : Math.ceil((product?.totalPriceByOneProduct || 0) * orderRate);
 
-                        const unitPriceText = !isRetail
-                          ? `$${product?.price || 0} / ${itemPriceUah} ₴`
-                          : `${product?.price || 0} грн`;
-                        const sumPriceText = !isRetail
-                          ? `$${product?.totalPriceByOneProduct || 0} / ${itemTotalUah} ₴`
-                          : `${product?.totalPriceByOneProduct || 0} грн`;
+                        const unitPriceText = !effectiveIsRetail
+                          ? `$${Number(product?.price || 0).toFixed(2)} / ${itemPriceUah.toLocaleString('uk-UA')} ₴`
+                          : `${Number(product?.price || 0).toLocaleString('uk-UA')} ₴`;
+                        const sumPriceText = !effectiveIsRetail
+                          ? `$${Number(product?.totalPriceByOneProduct || 0).toFixed(2)} / ${itemTotalUah.toLocaleString('uk-UA')} ₴`
+                          : `${Number(product?.totalPriceByOneProduct || 0).toLocaleString('uk-UA')} ₴`;
                         const draftKey = product?.id
                           ? `${selectedOrder.id}-${resetKey}-${product.id}`
                           : '';
@@ -577,17 +579,19 @@ const AdminOrderModal = ({ isOpen, closeModal, order, isRetail }: AdminOrderModa
                 Загальна сума
               </span>
               <div className="flex items-baseline gap-2">
-                {!isRetail ? (
+                {!effectiveIsRetail ? (
                   <>
                     <span className="text-base font-extrabold text-neutral-900">
                       ${Number(totalPrice).toFixed(2)}
                     </span>
                     <span className="text-xs text-neutral-400">/</span>
-                    <span className="text-sm font-bold text-neutral-700">{totalUah} ₴</span>
+                    <span className="text-sm font-bold text-neutral-700">
+                      {totalUah.toLocaleString('uk-UA')} ₴
+                    </span>
                   </>
                 ) : (
                   <span className="text-base font-extrabold text-neutral-900">
-                    {Math.ceil(Number(totalPrice))} грн
+                    {Math.ceil(Number(totalPrice)).toLocaleString('uk-UA')} ₴
                   </span>
                 )}
               </div>

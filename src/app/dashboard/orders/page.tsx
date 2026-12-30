@@ -5,13 +5,13 @@ import OrderTable from '../tables/OrderTable';
 const Page = () => {
   return (
     <div className="w-full max-w-full">
-      <CrmPageHeader title="Замовлення B2B" />
+      <CrmPageHeader title="Замовлення" />
       <CrmTableToolbar
         search={
           <Search placeholder="Номер замовлення, ПІБ, email, телефон або ТТН" variant="dashboard" />
         }
       />
-      <OrderTable isRetail={false} />
+      <OrderTable />
     </div>
   );
 };

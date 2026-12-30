@@ -2,8 +2,10 @@
 
 import { ReactNode, useState, useEffect, useSyncExternalStore, Suspense } from 'react';
 import Sidebar from './Sidebar';
+import DashboardTopBar from '@/app/ui/dashboard/DashboardTopBar';
+import GlobalSearchModal from '@/app/ui/dashboard/GlobalSearchModal';
 import Link from 'next/link';
-import { Menu, Store } from 'lucide-react';
+import { Menu, Search, Store } from 'lucide-react';
 
 const SIDEBAR_STORAGE_KEY = 'ingco_sidebar_collapsed';
 const sidebarListeners = new Set<() => void>();
@@ -43,6 +45,7 @@ const Layout = ({ children }: { children: ReactNode }) => {
   );
 
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const toggleCollapse = () => {
     const next = !isCollapsed;
@@ -84,13 +87,23 @@ const Layout = ({ children }: { children: ReactNode }) => {
             </span>
           </Link>
         </div>
-        <Link
-          href="/"
-          className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-neutral-300 transition-colors hover:bg-white/20 hover:text-white"
-        >
-          <Store size={15} />
-          <span>На сайт</span>
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsSearchOpen(true)}
+            className="hover:bg-sidebar-hover rounded-lg p-2 text-neutral-200 transition-colors focus:outline-none"
+            aria-label="Глобальний пошук по CRM"
+          >
+            <Search size={18} />
+          </button>
+          <Link
+            href="/"
+            className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-neutral-300 transition-colors hover:bg-white/20 hover:text-white"
+          >
+            <Store size={15} />
+            <span>На сайт</span>
+          </Link>
+        </div>
       </header>
 
       {/* Mobile Drawer (Off-Canvas Overlay) */}
@@ -120,9 +133,12 @@ const Layout = ({ children }: { children: ReactNode }) => {
       </div>
 
       {/* Main Content Area */}
-      <main className="w-full min-w-0 flex-1 overflow-x-hidden px-4 py-6 sm:px-6 md:px-8 md:py-8 lg:px-10 lg:py-10">
+      <main className="w-full min-w-0 flex-1 overflow-x-hidden px-4 py-6 sm:px-6 md:px-8 md:py-6 lg:px-10 lg:py-8">
+        <DashboardTopBar onOpenSearch={() => setIsSearchOpen(true)} />
         <Suspense fallback={null}>{children}</Suspense>
       </main>
+
+      <GlobalSearchModal open={isSearchOpen} onOpenChange={setIsSearchOpen} />
     </div>
   );
 };
