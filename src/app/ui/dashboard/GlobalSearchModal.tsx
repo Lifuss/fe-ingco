@@ -60,7 +60,11 @@ export default function GlobalSearchModal({ open, onOpenChange }: GlobalSearchMo
   // Global Ctrl+K / Cmd+K shortcut
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        (e.code === 'KeyK' || e.key.toLowerCase() === 'k')
+      ) {
         e.preventDefault();
         handleOpenChange(!open);
       }

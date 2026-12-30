@@ -811,7 +811,7 @@ const OrderTable = () => {
       </div>
 
       {/* Interactive Status Cards Row */}
-      <div className="mb-5 grid grid-cols-2 gap-2.5 select-none sm:grid-cols-4 xl:grid-cols-7">
+      <div className="mb-5 grid grid-cols-2 gap-2.5 select-none sm:grid-cols-4 2xl:grid-cols-7">
         {statsList.map((st) => (
           <button
             key={st.id}
@@ -825,7 +825,7 @@ const OrderTable = () => {
             )}
           >
             <div className="flex w-full items-start justify-between gap-1.5 text-neutral-400">
-              <span className="min-w-0 text-[11px] leading-tight font-bold tracking-wide text-neutral-500 uppercase">
+              <span className="min-w-0 text-[11px] leading-tight font-bold tracking-normal text-neutral-500 uppercase">
                 {st.label}
               </span>
               <span className={clsx('shrink-0', st.active ? st.color : 'text-neutral-400')}>
